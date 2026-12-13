@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Встроить Alpine в IPA: netboot-трио v3.21 (vmlinuz-virt +
 # initramfs-virt + modloop-virt, ~34.8 МБ) скачивается на CI и
-# кладётся в LinovaVM/Resources/embedded-* — XcodeGen копирует
+# кладётся в EmbeddedAlpine/embedded-* — XcodeGen копирует
 # их в корень бандла (как engine-kind.txt), а ImageStore при
 # первом запуске сидит образ из бандла в Documents без сети.
 # Смысл: LocalDevVPN (нужен StikDebug JIT) убивает интернет, и
@@ -86,7 +86,7 @@ done
 # битый бандл уходит в обычную сетевую загрузку, а не в qemu_init.
 python3 - <<'PYEOF'
 import hashlib, json, pathlib
-dest = pathlib.Path("LinovaVM/Resources")
+dest = pathlib.Path("EmbeddedAlpine")
 files = []
 total = 0
 for name in ("vmlinuz-virt", "initramfs-virt", "modloop-virt"):
