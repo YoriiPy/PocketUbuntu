@@ -101,7 +101,7 @@ enum AgentPlanner {
         let stop:Set<String>=["создай","папку","каталог","проект","файл","удали","найди","create","folder","project","delete","file","для","мой","моего"]
         for w in words.reversed(){
             let clean=w.trimmingCharacters(in:CharacterSet(charactersIn:"«»\"'.,:;"))
-            if clean.count>=2&& !stop.contains(clean.lowercased())&&clean.range(of:"^[A-Za-z0-9_.-]+$",options:.regularExpression) != nil{return clean}
+            if clean.count>=2 && stop.contains(clean.lowercased()) == false &&clean.range(of:"^[A-Za-z0-9_.-]+$",options:.regularExpression) != nil{return clean}
         }
         return nil
     }

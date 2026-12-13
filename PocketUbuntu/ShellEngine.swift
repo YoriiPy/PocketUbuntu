@@ -173,13 +173,13 @@ enum ShellEngine {
             guard let a=args.first else{return err(s,"rm файл")};let p=path(a)
             guard writable(p),p != home,p != "/tmp" else{return err(s,"rm: защищённый путь")}
             guard exists(p) else{return err(s,"rm: нет \(p)")}
-            if isDir(p)&& !rec&&cmd=="rm"{return err(s,"rm: каталог, нужен -r")}
+            if isDir(p) && rec == false &&cmd=="rm"{return err(s,"rm: каталог, нужен -r")}
             do{try fm.removeItem(at:url(p));return ok(s,[])}catch{return err(s,"rm: \(error.localizedDescription)")}
         case "cp","mv":
             let rec=args.contains("-r");args=args.filter{!$0.hasPrefix("-")};guard args.count>=2 else{return err(s,"\(cmd) источник цель")}
             let src=path(args[0]);var dst=path(args[1]);if isDir(dst){dst=dst+"/"+(src as NSString).lastPathComponent}
             guard exists(src),writable(dst) else{return err(s,"\(cmd): нет источника или доступа")}
-            if isDir(src)&&cmd=="cp"&& !rec{return err(s,"cp: каталог, нужен -r")}
+            if isDir(src)&&cmd=="cp"&& rec == false {return err(s,"cp: каталог, нужен -r")}
             do{if cmd=="cp"{try fm.copyItem(at:url(src),to:url(dst))}else{try fm.moveItem(at:url(src),to:url(dst))};return ok(s,[])}catch{return err(s,"\(cmd): \(error.localizedDescription)")}
         case "chmod": guard args.count>=2,let mode=Int(args[0],radix:8) else{return err(s,"chmod 755 файл")};let p=path(args[1]);guard writable(p) else{return err(s,"chmod: нет доступа")}
             do{try fm.setAttributes([.posixPermissions:mode],ofItemAtPath:url(p).path);return ok(s,[])}catch{return err(s,"chmod: \(error.localizedDescription)")}
@@ -226,7 +226,7 @@ enum ShellEngine {
         case "seq": let nums=args.compactMap{Int($0)};guard let end=nums.last else{return err(s,"seq N")};let start=nums.count>1 ? nums[0] : 1;return ok(s,(start...max(start,end)).prefix(1000).map(String.init))
         case "test","[": return .init(state:s,lines:[],action:nil,exitCode:testExpr(args,s) ? 0 : 1)
         case "source",".": guard let a=args.first,let t=textArg(a) else{return err(s,"source файл")};var cur=s;var lines:[TermLine]=[]
-            for l in t.components(separatedBy:"\n") where !l.trimmingCharacters(in:.whitespaces).isEmpty&& !l.hasPrefix("#"){let r=exec(cur,l);cur=r.state;lines+=r.lines};return .init(state:cur,lines:lines,action:nil,exitCode:cur.lastExit)
+            for l in t.components(separatedBy:"\n") where !l.trimmingCharacters(in:.whitespaces).isEmpty && l.hasPrefix("#") == false{let r=exec(cur,l);cur=r.state;lines+=r.lines};return .init(state:cur,lines:lines,action:nil,exitCode:cur.lastExit)
         case "nano","edit": guard let a=args.first else{return err(s,"nano файл")};let p=path(a);guard writable(p),!isDir(p) else{return err(s,"nano: только файлы ~ и /tmp")}
             if !exists(p){_ = writeFile(p,"")};return .init(state:s,lines:[],action:.edit(p),exitCode:0)
         case "python","python3": return python(s,args)
@@ -242,7 +242,7 @@ enum ShellEngine {
     static func sizeOf(_ p:String)->Int64{ if !isDir(p){return (try? FileManager.default.attributesOfItem(atPath:url(p).path)[.size] as? NSNumber)?.int64Value ?? 0}; return list(p).reduce(0){$0+sizeOf($1.path)} }
     static func testExpr(_ args:[String],_ s:ShellState)->Bool{
         var a=args;if a.last=="]"{a.removeLast()}
-        if a.count==2{let p=resolve(s.cwd,a[1]);switch a[0]{case "-f":return exists(p)&& !isDir(p);case "-d":return isDir(p);case "-e":return exists(p);case "-z":return a[1].isEmpty;case "-n":return !a[1].isEmpty;default:return false}}
+        if a.count==2{let p=resolve(s.cwd,a[1]);switch a[0]{case "-f":return exists(p) && isDir(p) == false;case "-d":return isDir(p);case "-e":return exists(p);case "-z":return a[1].isEmpty;case "-n":return !a[1].isEmpty;default:return false}}
         if a.count==3{switch a[1]{case "=","==":return a[0]==a[2];case "!=":return a[0] != a[2];case "-eq":return Int(a[0])==Int(a[2]);case "-lt":return (Int(a[0]) ?? 0)<(Int(a[2]) ?? 0);case "-gt":return (Int(a[0]) ?? 0)>(Int(a[2]) ?? 0);default:return false}}
         return false
     }
