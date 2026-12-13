@@ -212,7 +212,7 @@
 			repositoryURL = "https://github.com/danielctull-forks/swift-libgit2.git";
 			requirement = {
 				kind = branch;
-				branch = main;
+				branch = swift;
 			};
 			traits = (
 				libssh2,
