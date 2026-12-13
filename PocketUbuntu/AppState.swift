@@ -36,16 +36,30 @@ enum AppTheme:String,CaseIterable,Identifiable{
     func newSession(){var s=TerminalSession();s.title="bash \(sessions.count+1)";sessions.append(s);selectedSession=s.id;save()}
     func closeSession(_ id:UUID){guard sessions.count>1 else{return};sessions.removeAll{$0.id==id};if selectedSession==id{selectedSession=sessions.first?.id};save()}
 
-    @discardableResult func runInTerminal(_ raw:String,sessionId:UUID?=nil)->ShellResult{
+    @Published var runningSessions:Set<UUID>=[]
+    func runInTerminal(_ raw:String,sessionId:UUID?=nil){
         let idx=sessionId.flatMap{id in sessions.firstIndex{$0.id==id}} ?? currentIndex
+        let sessionId=sessions[idx].id
+        guard !runningSessions.contains(sessionId) else{
+            sessions[idx].lines.append(.init(kind:.dim,text:"⏳ предыдущая команда ещё выполняется…"))
+            return
+        }
         let shown=ShellEngine.prompt(sessions[idx].shell.cwd)
-        let r=ShellEngine.exec(sessions[idx].shell,raw)
-        sessions[idx].shell=r.state
         sessions[idx].lines.append(.init(kind:.accent,text:"\(shown) \(raw)"))
-        sessions[idx].lines+=r.lines
-        if sessions[idx].lines.count>600{sessions[idx].lines.removeFirst(sessions[idx].lines.count-600)}
-        handleAction(r.action,idx:idx)
-        save();return r
+        runningSessions.insert(sessionId)
+        let shell=sessions[idx].shell
+        Task.detached(priority:.userInitiated){
+            let r=ShellEngine.exec(shell,raw)
+            await MainActor.run{
+                self.runningSessions.remove(sessionId)
+                guard let i=self.sessions.firstIndex(where:{$0.id==sessionId}) else{return}
+                self.sessions[i].shell=r.state
+                self.sessions[i].lines+=r.lines
+                if self.sessions[i].lines.count>600{self.sessions[i].lines.removeFirst(self.sessions[i].lines.count-600)}
+                self.handleAction(r.action,idx:i)
+                self.save()
+            }
+        }
     }
     private func handleAction(_ action:ShellAction?,idx:Int){
         switch action{
@@ -131,7 +145,7 @@ enum AppTheme:String,CaseIterable,Identifiable{
             while tasks[idx].index<tasks[idx].commands.count{
                 if tasks[idx].status=="paused" || tasks[idx].status=="cancelled"{break}
                 let cmd=tasks[idx].commands[tasks[idx].index]
-                let r=ShellEngine.exec(agentShell,cmd);agentShell=r.state
+                let shellSnapshot=agentShell;let r=await Task.detached(priority:.userInitiated){ShellEngine.exec(shellSnapshot,cmd)}.value;agentShell=r.state
                 tasks[idx].log.append("$ \(cmd)")
                 tasks[idx].log+=r.lines.map(\.text)
                 tasks[idx].index+=1;save()

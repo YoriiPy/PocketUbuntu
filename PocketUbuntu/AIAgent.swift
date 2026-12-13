@@ -69,11 +69,25 @@ enum AgentPlanner {
             return ("Удаление необратимо. Подтверди выполнение.",["rm -r \(name)"],true)
         }
         if has(["почему не запускается","ошибка","error","debug","исправь"]){
-            return ("Проверю файлы проекта и попробую запустить Python-скрипты поднабора.",["ls -la","find ~ -name '*.py'","cat readme.txt"],false)
+            return ("Проверю файлы проекта и попробую запустить Python-скрипты на настоящем CPython.",["ls -la","find ~ -name '*.py'","cat readme.txt"],false)
+        }
+        if has(["склонируй","clone","клонируй"]) || prompt.contains("github.com"){
+            if let url=prompt.split(whereSeparator:\.isWhitespace).map(String.init).first(where:{$0.contains("://") || $0.hasPrefix("git@")}){
+                return ("Склонирую настоящий репозиторий через libgit2: \(url)",["git clone \(url)","ls -la"],false)
+            }
+            return ("Пришли URL репозитория, например: склонируй https://github.com/user/repo",["git --version"],false)
         }
         if has(["установи","install","зависимости"]){
-            let pkg=["tree","nano","sqlite-lite","git-lite","python3-lite"].first{p.contains($0)} ?? "tree"
-            return ("Установлю \(pkg) в локальный каталог пакетов (без загрузки бинарников Ubuntu).",["apt install \(pkg)","apt list"],false)
+            let pkg=extractName(prompt) ?? "requests"
+            return ("Установлю чистый Python-пакет \(pkg) с PyPI через pip.",["pip install \(pkg)","pip list"],false)
+        }
+        if has(["скачай","download","curl","wget"]) && prompt.contains("http"){
+            if let url=prompt.split(whereSeparator:\.isWhitespace).map(String.init).first(where:{$0.hasPrefix("http")}){
+                return ("Скачаю \(url) настоящим curl.",["curl -O \(url)","ls -la"],false)
+            }
+        }
+        if has(["статус git","git status","коммит","commit"]){
+            return ("Проверю настоящий git-статус репозитория.",["git status","git log --oneline -n5"],false)
         }
         if has(["покажи файлы","список файлов","что в папке","ls"]){
             return ("Показываю текущий каталог.",["pwd","ls -la"],false)
@@ -83,10 +97,10 @@ enum AgentPlanner {
             return ("Привет! Я локальный агент Pocket Ubuntu. Могу создавать папки и проекты, искать файлы, анализировать проект, запускать команды. Напиши задачу обычными словами.",[],false)
         }
         if has(["что ты умеешь","помощь","help","возможности"]){
-            return ("Умею: папки/проекты, поиск файлов, анализ дерева, Python-поднабор, локальные пакеты, память, очередь задач, подтверждение опасных команд. Честно: встроенной LLM уровня ChatGPT здесь нет — это локальный планировщик; внешнюю модель можно подключить в Настройках.",[],false)
+            return ("Умею: папки/проекты, поиск файлов, анализ дерева, настоящий CPython, git clone/commit, pip с PyPI, curl, память, очередь задач, подтверждение опасных команд. Честно: встроенной LLM уровня ChatGPT здесь нет — это локальный планировщик; внешнюю модель можно подключить в Настройках.",[],false)
         }
         if has(["кто ты","что ты"]){
-            return ("Я локальный агент внутри песочницы Pocket Ubuntu. Работаю без сети, выполняю реальные команды встроенного shell. Не выдаю себя за ChatGPT.",[],false)
+            return ("Я локальный агент внутри песочницы Pocket Ubuntu. Выполняю реальные команды: git, CPython, интернет, файлы. Не выдаю себя за ChatGPT.",[],false)
         }
         // Direct shell command passthrough
         let first=ShellEngine.tokenize(prompt).first ?? ""

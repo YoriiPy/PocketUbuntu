@@ -3,3 +3,5 @@ Payload/
 *.ipa
 .DS_Store
 xcuserdata/
+Vendor/
+PocketUbuntu/python-stdlib/

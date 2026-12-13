@@ -9,7 +9,7 @@ struct ShellState: Equatable, Codable {
     var cwd = ShellEngine.home; var history: [String] = []
     var env: [String:String] = ["HOME":ShellEngine.home,"USER":"ubuntu","SHELL":"/bin/pocketsh","TERM":"xterm-256color","LANG":"ru_RU.UTF-8","PATH":"/usr/local/bin:/usr/bin:/bin"]
     var aliases: [String:String] = ["ll":"ls -la","la":"ls -a"]
-    var packages: [String] = ["coreutils","grep","findutils","python3-lite","git-lite","sqlite-lite"]
+    var packages: [String] = ["coreutils","grep","findutils","python3","git","sqlite3","curl","wget","openssh-client"]
     var bot = BotInfo(); var lastExit = 0
 }
 struct ShellResult { var state: ShellState; var lines: [TermLine]; var action: ShellAction?; var exitCode: Int }
@@ -17,19 +17,19 @@ struct FSEntry: Identifiable, Equatable { var id:String{path}; var name:String; 
 
 enum ShellEngine {
     static let home = "/home/ubuntu"
-    static let commands = ["help","ls","cd","pwd","mkdir","rmdir","rm","cp","mv","cat","echo","printf","grep","find","chmod","touch","head","tail","wc","sort","uniq","tree","du","df","stat","file","basename","dirname","which","env","export","alias","history","clear","date","whoami","uname","hostname","ps","top","free","uptime","python","python3","git","apt","apt-get","nano","edit","sed","awk","cut","tr","rev","base64","sha256sum","seq","test","source","bot","ai","sqlite3","curl","wget","man","exit"]
+    static let commands = ["help","ls","cd","pwd","mkdir","rmdir","rm","cp","mv","cat","echo","printf","grep","find","chmod","touch","head","tail","wc","sort","uniq","tree","du","df","stat","file","basename","dirname","which","env","export","alias","history","clear","date","whoami","uname","hostname","ps","top","free","uptime","python","python3","pip","pip3","git","apt","apt-get","apk","nano","edit","sed","awk","cut","tr","rev","base64","sha256sum","md5sum","seq","test","source","bot","ai","sqlite3","curl","wget","ping","nslookup","host","dig","nc","netstat","ifconfig","ip","ssh","scp","unzip","tar","zip","gzip","gunzip","jq","linux","man","exit"]
     static var rootURL: URL { FileManager.default.urls(for:.documentDirectory,in:.userDomainMask).first!.appendingPathComponent("PocketUbuntuRoot",isDirectory:true) }
     static func url(_ virtual:String)->URL { var u=rootURL; for p in virtual.split(separator:"/"){u.appendPathComponent(String(p))}; return u }
     static func ensureSeed(){
         let fm=FileManager.default
         for d in ["/home/ubuntu/projects","/home/ubuntu/documents","/home/ubuntu/downloads","/tmp","/usr/bin","/etc"]{try? fm.createDirectory(at:url(d),withIntermediateDirectories:true)}
-        seed("/home/ubuntu/readme.txt","Pocket Ubuntu 2.0\nЛокальный Linux-подобный терминал внутри песочницы iOS.\nЭто не ВМ и не полный Ubuntu: команды выполняет встроенный runtime,\nфайлы реально хранятся в Documents приложения.\nhelp — команды, ai — локальный агент.\n")
+        seed("/home/ubuntu/readme.txt","Pocket Ubuntu 3.0\nНастоящие: git (libgit2), CPython 3.13, интернет (curl/wget/dns), sqlite3.\nФайлы реально хранятся в Documents приложения.\nhelp — команды, linux — честно про режимы Linux, ai — локальный агент.\n")
         seed("/home/ubuntu/bot.txt","echo\n/start Привет. Я бот с телефона.\n/help Напиши текст.\n")
         seed("/home/ubuntu/projects/hello.py","name = 'Pocket Ubuntu'\nfor i in range(3):\n    print(i, name)\n")
-        seed("/etc/os-release","NAME=\"Pocket Ubuntu\"\nID=pocketubuntu\nVERSION=\"2.0\"\n")
+        seed("/etc/os-release","NAME=\"Pocket Ubuntu\"\nID=pocketubuntu\nVERSION=\"3.0\"\n")
     }
     private static func seed(_ p:String,_ s:String){let u=url(p); if !FileManager.default.fileExists(atPath:u.path){try? s.write(to:u,atomically:true,encoding:.utf8)}}
-    static func motd()->[TermLine]{ensureSeed();return [.init(kind:.accent,text:"Pocket Ubuntu 2.0 — локальный терминал + AI"),.init(kind:.dim,text:"Реальные файлы песочницы iOS. Не ВМ и не полный Ubuntu."),.init(kind:.out,text:"help · ls · python projects/hello.py · ai"),.init(kind:.out,text:"")]}
+    static func motd()->[TermLine]{ensureSeed();return [.init(kind:.accent,text:"Pocket Ubuntu 3.0 — терминал + настоящий git/Python/интернет"),.init(kind:.dim,text:"git clone · curl · python3 · pip · apk · linux — про настоящее ядро"),.init(kind:.out,text:"help · ls · python projects/hello.py · ai"),.init(kind:.out,text:"")]}
     static func prompt(_ cwd:String)->String{"ubuntu@pocket:\(cwd==home ? "~" : cwd.replacingOccurrences(of:home,with:"~"))$"}
     static func resolve(_ cwd:String,_ raw:String)->String{
         var r=raw; if r=="~" || r.hasPrefix("~/"){r=home+String(r.dropFirst())}
@@ -138,14 +138,14 @@ enum ShellEngine {
         func path(_ a:String?)->String{resolve(s.cwd,a ?? ".")}
         func textArg(_ a:String)->String?{ if a=="-"{return input?.joined(separator:"\n")} ; return readFile(path(a)) }
         switch cmd{
-        case "help": return ok(s,["Команды: "+commands.joined(separator:" "),"Пайпы |, редиректы > >>, цепочки && || ;, glob *, $HOME, алиасы.","python — встроенный поднабор Python; git/apt — локальные lite-версии.","ai — вкладка локального агента. Это не ВМ и не полный Ubuntu."])
+        case "help": return ok(s,["Команды: "+commands.joined(separator:" "),"Пайпы |, редиректы > >>, цепочки && || ;, glob *, $HOME, алиасы.","git — настоящий libgit2 (clone/fetch/pull/push/commit). python3 — настоящий CPython 3.13.","curl/wget/ping/dig — настоящий интернет. pip — чистые wheel с PyPI. apk — пакеты Alpine aarch64 (распаковка).","linux — режимы настоящего Linux и честные потолки iOS. ai — вкладка локального агента."])
         case "man": return ok(s,["\(args.first ?? "help"): встроенная команда Pocket Ubuntu. help — список."])
         case "clear": return .init(state:s,lines:[],action:.clear,exitCode:0)
         case "exit": return ok(s,["Закрой вкладку кнопкой ×."])
         case "pwd": return ok(s,[s.cwd])
         case "whoami": return ok(s,["ubuntu"])
         case "hostname": return ok(s,["pocket"])
-        case "uname": return ok(s,[args.contains("-a") ? "PocketUbuntu pocket 2.0 aarch64 iOS-sandbox" : "PocketUbuntu"])
+        case "uname": return ok(s,[args.contains("-a") ? "PocketUbuntu pocket 3.0 aarch64 iOS-sandbox" : "PocketUbuntu"])
         case "date": let f=DateFormatter();f.dateFormat="EEE MMM d HH:mm:ss yyyy";return ok(s,[f.string(from:Date())])
         case "uptime": return ok(s,["up \(Int(ProcessInfo.processInfo.systemUptime/60)) min, load average: 0.10 0.08 0.05"])
         case "free": let mb=ProcessInfo.processInfo.physicalMemory/1048576;return ok(s,["              total        used        free","Mem:       \(mb)       \(mb/3)       \(mb*2/3)"])
@@ -230,10 +230,27 @@ enum ShellEngine {
         case "nano","edit": guard let a=args.first else{return err(s,"nano файл")};let p=path(a);guard writable(p),!isDir(p) else{return err(s,"nano: только файлы ~ и /tmp")}
             if !exists(p){_ = writeFile(p,"")};return .init(state:s,lines:[],action:.edit(p),exitCode:0)
         case "python","python3": return python(s,args)
+        case "pip","pip3": return pip(s,args)
         case "git": return git(s,args)
         case "apt","apt-get": return apt(s,args)
-        case "sqlite3": return ok(s,["SQLite-lite: базы — файлы песочницы. Полный SQL-движок в этой сборке не встроен."])
-        case "curl","wget": return err(s,"Сеть из shell отключена. Внешняя модель/Telegram включаются отдельно в настройках.")
+        case "apk": return apk(s,args)
+        case "sqlite3": return sqlite(s,args,input)
+        case "curl": return curl(s,args)
+        case "wget": return wget(s,args)
+        case "ping": return ping(s,args)
+        case "nslookup","host": return nslookup(s,args)
+        case "dig": return dig(s,args)
+        case "nc","netcat": return netcat(s,args,input)
+        case "ifconfig","ip": return ok(s,["lo0: flags=UP,LOOPBACK,RUNNING","  inet 127.0.0.1 netmask 255.0.0.0","en0: flags=UP,BROADCAST,RUNNING (iOS sandbox, настоящий интернет через URLSession/NWConnection)"])
+        case "netstat": return ok(s,["Proto Local Address Foreign Address State","tcp4 127.0.0.1.* *.* LISTEN (песочница iOS: чужие сокеты не видны)"])
+        case "ssh","scp","sftp": return sshInfo(s,args)
+        case "unzip": return unzipCmd(s,args)
+        case "tar": return tarCmd(s,args)
+        case "zip": return err(s,"zip: создание архивов пока нет, распаковка: unzip файл.zip")
+        case "gzip","gunzip": return gzipCmd(s,args,cmd)
+        case "jq": return jq(s,args,input)
+        case "md5sum": guard let a=args.first,let d=try? Data(contentsOf:url(path(a))) else{return err(s,"md5sum файл")};let h=Insecure.MD5.hash(data:d).map{String(format:"%02x",$0)}.joined();return ok(s,["\(h)  \(a)"])
+        case "linux": return linuxInfo(s,args)
         case "ai": return ok(s,["Открой вкладку AI: агент выполняет команды с подтверждением опасных."],.accent)
         case "bot": return bot(s,args.first ?? "start")
         default: return err(s,"\(cmd): команда не найдена. help",127)
@@ -256,120 +273,395 @@ enum ShellEngine {
         default:return err(s,"bot [start|stop|status|forget]")
         }
     }
-    static func apt(_ s:ShellState,_ args:[String])->ShellResult{
-        let catalog=["coreutils","grep","findutils","python3-lite","git-lite","sqlite-lite","curl-lite","nano","tree","htop-lite"]
+    // MARK: Настоящий Git (libgit2)
+    static func git(_ s:ShellState,_ args:[String])->ShellResult{
+        let outcome=GitEngine.run(cwd:url(s.cwd),args:args,env:s.env)
+        let kind:LineKind=outcome.code==0 ? .out : .err
+        return .init(state:s,lines:outcome.lines.map{.init(kind:kind,text:$0)},action:nil,exitCode:outcome.code)
+    }
+
+    // MARK: Интернет
+    static func curl(_ s:ShellState,_ args:[String])->ShellResult{
+        var method="GET";var headers:[String:String]=[:];var body:Data?;var output:String?;var headOnly=false;var includeHeaders=false;var failOnError=false;var timeout:TimeInterval=30;var target:String?
+        var i=0
+        while i<args.count{
+            let a=args[i]
+            switch a{
+            case "-I","--head": headOnly=true;method="HEAD"
+            case "-i","--include": includeHeaders=true
+            case "-f","--fail": failOnError=true
+            case "-s","-S","-L","--location","-k","--insecure","-v": break
+            case "-o","--output": if i+1<args.count{output=args[i+1];i+=1}
+            case "-O","--remote-name": output="__REMOTE__"
+            case "-H","--header": if i+1<args.count{let p=args[i+1].split(separator:":",maxSplits:1).map(String.init);if p.count==2{headers[p[0].trimmingCharacters(in:.whitespaces)]=p[1].trimmingCharacters(in:.whitespaces)};i+=1}
+            case "-d","--data","--data-raw","--data-binary": if i+1<args.count{body=Data(args[i+1].utf8);if method=="GET"{method="POST"};i+=1}
+            case "-X","--request": if i+1<args.count{method=args[i+1].uppercased();i+=1}
+            case "-u","--user": if i+1<args.count{headers["Authorization"]="Basic "+Data(args[i+1].utf8).base64EncodedString();i+=1}
+            case "--max-time","-m": if i+1<args.count{timeout=TimeInterval(args[i+1]) ?? 30;i+=1}
+            case "-A","--user-agent": if i+1<args.count{headers["User-Agent"]=args[i+1];i+=1}
+            default:
+                if a.hasPrefix("-") && a.count>1 && target==nil && a.contains("I"){headOnly=true;method="HEAD"}
+                else if !a.hasPrefix("-"){target=a}
+            }
+            i+=1
+        }
+        guard let target=target else{return err(s,"curl: нужен URL, например curl https://example.com")}
+        let result=NetworkEngine.fetch(urlString:target,method:method,headers:headers,body:body,timeout:timeout)
+        if let error=result.error{return err(s,"curl: \(error)",7)}
+        if failOnError && result.status>=400{return err(s,"curl: HTTP \(result.status)",22)}
+        var lines:[String]=[]
+        if headOnly || includeHeaders{
+            lines.append("HTTP/1.1 \(result.status)")
+            for (key,value) in result.headers.sorted(by:{$0.key<$1.key}){lines.append("\(key): \(value)")}
+            lines.append("")
+        }
+        if let output=output{
+            let name=output=="__REMOTE__" ? ((target as NSString).lastPathComponent.isEmpty ? "index.html" : (target as NSString).lastPathComponent) : output
+            let p=resolve(s.cwd,name)
+            guard writable(p) else{return err(s,"curl: нет доступа к \(p)")}
+            do{
+                try fm.createDirectory(at:url(p).deletingLastPathComponent(),withIntermediateDirectories:true)
+                try result.data.write(to:url(p))
+            }catch{return err(s,"curl: \(error.localizedDescription)")}
+            lines.append("\(result.data.count) bytes -> \(name) (HTTP \(result.status))")
+            return ok(s,lines)
+        }
+        if !headOnly{
+            let text=String(data:result.data,encoding:.utf8) ?? "<бинарные данные \(result.data.count) байт, сохрани через curl -o файл>"
+            lines+=text.components(separatedBy:"\n")
+        }
+        return .init(state:s,lines:lines.map{.init(kind:.out,text:$0)},action:nil,exitCode:0)
+    }
+    static func wget(_ s:ShellState,_ args:[String])->ShellResult{
+        var output:String?;var target:String?;var i=0
+        while i<args.count{
+            let a=args[i]
+            if a=="-O" && i+1<args.count{output=args[i+1];i+=1}
+            else if a.hasPrefix("-O"){output=String(a.dropFirst(2))}
+            else if !a.hasPrefix("-"){target=a}
+            i+=1
+        }
+        guard let target=target else{return err(s,"wget: нужен URL")}
+        let name=output ?? ((target as NSString).lastPathComponent.isEmpty ? "index.html" : (target as NSString).lastPathComponent)
+        if name=="-"{return curl(s,[target])}
+        let result=NetworkEngine.fetch(urlString:target,timeout:60)
+        if let error=result.error{return err(s,"wget: \(error)")}
+        if result.status>=400{return err(s,"wget: HTTP \(result.status)")}
+        let p=resolve(s.cwd,name)
+        guard writable(p) else{return err(s,"wget: нет доступа к \(p)")}
+        do{
+            try fm.createDirectory(at:url(p).deletingLastPathComponent(),withIntermediateDirectories:true)
+            try result.data.write(to:url(p))
+        }catch{return err(s,"wget: \(error.localizedDescription)")}
+        return ok(s,["\(target) -> \(name) [\(result.data.count) байт, HTTP \(result.status)]"])
+    }
+    static func ping(_ s:ShellState,_ args:[String])->ShellResult{
+        var count=4;var target:String?;var i=0
+        while i<args.count{
+            if args[i]=="-c" && i+1<args.count{count=min(Int(args[i+1]) ?? 4,20);i+=1}
+            else if !args[i].hasPrefix("-"){target=args[i]}
+            i+=1
+        }
+        guard let target=target else{return err(s,"ping: нужен хост")}
+        let ips=NetworkEngine.resolve(target)
+        guard let ip=ips.first else{return err(s,"ping: \(target): Name or service not known")}
+        var lines=["PING \(target) (\(ip)) — TCP-проба :443 (ICMP в песочнице iOS недоступен)"]
+        var received=0
+        for seq in 1...max(count,1){
+            let probe=NetworkEngine.tcpProbe(host:target,port:443,timeout:5)
+            if probe.ok{received+=1;lines.append("64 bytes from \(ip): tcp_seq=\(seq) time=\(probe.ms) ms")}
+            else{lines.append("Request timeout for tcp_seq \(seq): \(probe.error ?? "нет ответа")")}
+        }
+        lines.append("--- \(target) ping statistics ---")
+        lines.append("\(count) packets transmitted, \(received) received, \(count==0 ? 0 : (count-received)*100/max(count,1))% packet loss")
+        return .init(state:s,lines:lines.map{.init(kind:.out,text:$0)},action:nil,exitCode:received>0 ? 0 : 1)
+    }
+    static func nslookup(_ s:ShellState,_ args:[String])->ShellResult{
+        guard let host=args.first(where:{!$0.hasPrefix("-")}) else{return err(s,"nslookup хост")}
+        let ips=NetworkEngine.resolve(host)
+        if ips.isEmpty{return err(s,"** server can't find \(host): NXDOMAIN")}
+        return ok(s,["Server: system resolver (iOS)","Name: \(host)"]+ips.map{"Address: \($0)"})
+    }
+    static func dig(_ s:ShellState,_ args:[String])->ShellResult{
+        let positional=args.filter{!$0.hasPrefix("-") && !$0.hasPrefix("+") && !$0.hasPrefix("@")}
+        guard let host=positional.first else{return err(s,"dig хост [A|AAAA|MX|TXT|NS|CNAME]")}
+        let type=(positional.count>1 ? positional[1] : "A").uppercased()
+        let answers=NetworkEngine.dnsOverHTTPS(name:host,type:type)
+        if answers.isEmpty{return ok(s,["; <<>> Pocket DiG <<>> \(host) \(type)",";; ANSWER: 0 (записей нет или DNS-over-HTTPS недоступен)"])}
+        return ok(s,["; <<>> Pocket DiG <<>> \(host) \(type)",";; ANSWER SECTION:"]+answers)
+    }
+    static func netcat(_ s:ShellState,_ args:[String],_ input:[String]?)->ShellResult{
+        let positional=args.filter{!$0.hasPrefix("-")}
+        guard positional.count>=2,let port=UInt16(positional[1]) else{return err(s,"nc хост порт")}
+        let send=Data(((input ?? []).joined(separator:"\n")+(input==nil ? "" : "\n")).utf8)
+        let result=NetworkEngine.tcpExchange(host:positional[0],port:port,send:send)
+        if let error=result.error,result.data.isEmpty{return err(s,"nc: \(error)")}
+        let text=String(data:result.data,encoding:.utf8) ?? "<\(result.data.count) байт>"
+        return ok(s,text.components(separatedBy:"\n"))
+    }
+    static func sshInfo(_ s:ShellState,_ args:[String])->ShellResult{
+        return ok(s,[
+            "ssh/scp: полноценный SSH-клиент в эту сборку не встроен (нужна отдельная библиотека Citadel/libssh2).",
+            "Что уже настоящее: git clone/push по HTTPS и git@ через libgit2+libssh2, curl/wget/ping/dig/nc.",
+            "Настоящий Linux с ssh/apt/apk — режим QEMU Alpine (LinovaVM), команда linux объяснит потолки."
+        ],.dim)
+    }
+    static func linuxInfo(_ s:ShellState,_ args:[String])->ShellResult{
+        return ok(s,[
+            "Режимы Linux на iOS, честно:",
+            "1) Этот терминал: настоящие git (libgit2), CPython 3.13, sqlite3, интернет, файлы песочницы. Ядра Linux нет.",
+            "2) Настоящее ядро Linux: QEMU aarch64 + Alpine (LinovaVM): apk, ssh, XFCE. Без JIT — TCI медленно, с JIT через StikDebug/LiveContainer — быстрее.",
+            "3) iSH: Alpine userland x86-32 эмуляция без ядра. tctiSH: QEMU x86_64 + TCTI pseudo-JIT, терминал.",
+            "Потолки iOS: нет гипервизора для приложений, нет fork/exec чужих бинарников, JIT только через отладчик, фон замораживается.",
+            "Ubuntu-бинарники (glibc, .deb) на iOS не запустятся ни в одном режиме без полной ВМ."
+        ],.accent)
+    }
+
+    // MARK: Архивы
+    static func unzipCmd(_ s:ShellState,_ args:[String])->ShellResult{
+        let positional=args.filter{!$0.hasPrefix("-")}
+        guard let file=positional.first,let data=try? Data(contentsOf:url(resolve(s.cwd,file))) else{return err(s,"unzip: нет файла")}
+        if args.contains("-l"){return ok(s,Archive.listZip(data))}
+        var destination=s.cwd
+        if let flag=args.firstIndex(of:"-d"),flag+1<args.count{destination=resolve(s.cwd,args[flag+1])}
+        guard writable(destination) else{return err(s,"unzip: нет доступа к \(destination)")}
+        let names=Archive.extractZip(data,to:url(destination))
+        if names.isEmpty{return err(s,"unzip: архив пуст или не zip")}
+        return ok(s,names.map{"  inflating: \($0)"}+["\(names.count) файлов -> \(destination)"])
+    }
+    static func tarCmd(_ s:ShellState,_ args:[String])->ShellResult{
+        let flags=args.first(where:{$0.hasPrefix("-") || $0.contains("x") || $0.contains("t")}) ?? ""
+        let positional=args.filter{!$0.hasPrefix("-") && $0 != flags}
+        guard let file=positional.first,let data=try? Data(contentsOf:url(resolve(s.cwd,file))) else{return err(s,"tar: нет файла. Использование: tar xzf архив.tar.gz")}
+        var destination=s.cwd
+        if let flag=args.firstIndex(of:"-C"),flag+1<args.count{destination=resolve(s.cwd,args[flag+1])}
+        guard writable(destination) else{return err(s,"tar: нет доступа к \(destination)")}
+        let isGzip=file.hasSuffix(".gz") || file.hasSuffix(".tgz") || flags.contains("z")
+        if flags.contains("t"){
+            let tarData=isGzip ? Archive.gunzip(data) : data
+            guard let tarData=tarData else{return err(s,"tar: не удалось распаковать gzip")}
+            let tmp=url("/tmp/.tar-list-\(UUID().uuidString)")
+            let names=Archive.extractTar(tarData,to:tmp)
+            try? fm.removeItem(at:tmp)
+            return ok(s,names)
+        }
+        let names=isGzip ? Archive.extractTarGz(data,to:url(destination)) : Archive.extractTar(data,to:url(destination))
+        if names.isEmpty{return err(s,"tar: архив пуст или формат не поддержан (нужен .tar/.tar.gz)")}
+        return ok(s,["\(names.count) файлов -> \(destination)"])
+    }
+    static func gzipCmd(_ s:ShellState,_ args:[String],_ cmd:String)->ShellResult{
+        guard let file=args.first(where:{!$0.hasPrefix("-")}),let data=try? Data(contentsOf:url(resolve(s.cwd,file))) else{return err(s,"\(cmd): нет файла")}
+        if cmd=="gunzip" || args.contains("-d"){
+            guard let raw=Archive.gunzip(data) else{return err(s,"gunzip: не gzip")}
+            let name=file.hasSuffix(".gz") ? String(file.dropLast(3)) : file+".out"
+            let p=resolve(s.cwd,name)
+            guard writable(p) else{return err(s,"gunzip: нет доступа")}
+            try? raw.write(to:url(p))
+            return ok(s,["\(file) -> \(name) [\(raw.count) байт]"])
+        }
+        return err(s,"gzip: сжатие пока нет, распаковка gunzip файл.gz")
+    }
+    static func jq(_ s:ShellState,_ args:[String],_ input:[String]?)->ShellResult{
+        let file=args.first(where:{!$0.hasPrefix("-") && $0 != "."})
+        let text=file.flatMap{readFile(resolve(s.cwd,$0))} ?? input?.joined(separator:"\n") ?? ""
+        guard let data=text.data(using:.utf8),let object=try? JSONSerialization.jsonObject(with:data) else{return err(s,"jq: не JSON")}
+        let filter=args.first(where:{$0.hasPrefix(".")}) ?? "."
+        var current:Any=object
+        if filter != "."{
+            for part in filter.dropFirst().split(separator:"."){
+                if let dict=current as? [String:Any],let next=dict[String(part)]{current=next}
+                else if let array=current as? [Any],let index=Int(part),array.indices.contains(index){current=array[index]}
+                else{return ok(s,["null"])}
+            }
+        }
+        if let string=current as? String{return ok(s,[args.contains("-r") ? string : "\"\(string)\""])}
+        if JSONSerialization.isValidJSONObject(current),
+           let out=try? JSONSerialization.data(withJSONObject:current,options:[.prettyPrinted,.sortedKeys]),
+           let text=String(data:out,encoding:.utf8){
+            return ok(s,text.components(separatedBy:"\n"))
+        }
+        return ok(s,[String(describing:current)])
+    }
+
+    // MARK: Пакеты: pip (PyPI wheel) и apk (Alpine)
+    static func pip(_ s:ShellState,_ args:[String])->ShellResult{
         switch args.first{
-        case "list":return ok(s,catalog.map{"\($0)/pocket \(s.packages.contains($0) ? "[installed]" : "")"})
-        case "search":let q=args.dropFirst().first ?? "";return ok(s,catalog.filter{$0.contains(q)})
-        case "install":guard let p=args.dropFirst().first,catalog.contains(p) else{return err(s,"apt: пакет не найден в локальном каталоге")};var n=s;if !n.packages.contains(p){n.packages.append(p)};return ok(n,["\(p) установлен в локальный runtime (без загрузки бинарников)."])
-        case "remove":var n=s;n.packages.removeAll{$0==args.dropFirst().first};return ok(n,["Удалено из локального реестра."])
-        case "update":return ok(s,["Локальный каталог актуален. Сеть не использовалась."])
-        default:return ok(s,["apt list|search|install|remove — локальный каталог, не Ubuntu archive."])
+        case "--version":
+            return ok(s,["pip 24.0 (PocketUbuntu, чистые wheel с PyPI)"])
+        case "list":
+            let site=url(home+"/.local/lib/python3.13/site-packages")
+            let names=(try? fm.contentsOfDirectory(atPath:site.path)) ?? []
+            return ok(s,["Package Version","------- -------"]+names.sorted().map{"\($0) (local)"})
+        case "install":
+            let packages=args.dropFirst().filter{!$0.hasPrefix("-")}
+            guard !packages.isEmpty else{return err(s,"pip install пакет")}
+            var lines:[String]=[]
+            for rawName in packages{
+                let name=rawName.split(separator:"=").first.map(String.init) ?? rawName
+                let api=NetworkEngine.fetch(urlString:"https://pypi.org/pypi/\(name)/json",timeout:30)
+                guard api.error==nil,api.status==200,
+                      let object=try? JSONSerialization.jsonObject(with:api.data) as? [String:Any],
+                      let info=object["info"] as? [String:Any],
+                      let version=info["version"] as? String,
+                      let urls=object["urls"] as? [[String:Any]] else{
+                    return err(s,"pip: пакет \(name) не найден на PyPI (\(api.error ?? "HTTP \(api.status)"))")
+                }
+                let wheel=urls.first{($0["filename"] as? String)?.hasSuffix("-py3-none-any.whl") == true}
+                    ?? urls.first{($0["filename"] as? String)?.contains("none-any.whl") == true}
+                guard let wheel=wheel,let wheelURL=wheel["url"] as? String else{
+                    return err(s,"pip: у \(name) нет чистого wheel (нужен нативный код, на iOS не соберётся)")
+                }
+                let download=NetworkEngine.fetch(urlString:wheelURL,timeout:90)
+                guard download.error==nil,download.status==200 else{
+                    return err(s,"pip: скачивание \(name) не удалось: \(download.error ?? "HTTP \(download.status)")")
+                }
+                let site=url(home+"/.local/lib/python3.13/site-packages")
+                let names=Archive.extractZip(download.data,to:site)
+                if names.isEmpty{return err(s,"pip: wheel \(name) не распаковался")}
+                lines.append("Successfully installed \(name)-\(version) (\(names.count) файлов, чистый Python)")
+            }
+            return ok(s,lines)
+        case "uninstall":
+            guard let name=args.dropFirst().first else{return err(s,"pip uninstall пакет")}
+            let site=url(home+"/.local/lib/python3.13/site-packages")
+            var removed=0
+            for entry in (try? fm.contentsOfDirectory(atPath:site.path)) ?? [] where entry.lowercased().hasPrefix(name.lowercased()){
+                try? fm.removeItem(at:site.appendingPathComponent(entry));removed+=1
+            }
+            return ok(s,removed>0 ? ["Successfully uninstalled \(name)"] : ["WARNING: \(name) не установлен"])
+        default:
+            return ok(s,["pip install|list|uninstall — чистые wheel с PyPI в ~/.local/lib/python3.13/site-packages"])
         }
     }
-    static func git(_ s:ShellState,_ args:[String])->ShellResult{
-        let meta=resolve(s.cwd,".pocket-git.json")
+    static func apk(_ s:ShellState,_ args:[String])->ShellResult{
+        // Настоящий индекс Alpine aarch64: скачиваем .apk (tar.gz) и распаковываем в ~/alpine-root.
+        // ELF-бинарники внутри на iOS не запустятся без ВМ — честно предупреждаем.
+        let mirror="https://dl-cdn.alpinelinux.org/alpine/v3.21/main/aarch64"
         switch args.first{
-        case "init":_ = writeFile(meta,"{\"commits\":[]}");return ok(s,["Initialized empty Pocket Git repository in \(s.cwd)"])
-        case "status":let files=list(s.cwd).filter{!$0.name.hasPrefix(".")}.map(\.name);return ok(s,["On branch main","Файлы: "+files.joined(separator:", ")])
-        case "add":return ok(s,["Добавлено в индекс: "+args.dropFirst().joined(separator:" ")])
-        case "commit":let msg=args.joined(separator:" ");let h=SHA256.hash(data:Data((msg+Date().description).utf8)).prefix(4).map{String(format:"%02x",$0)}.joined()
-            var old=readFile(meta) ?? "{\"commits\":[]}";old=old.replacingOccurrences(of:"]}",with:"\"\(h) \(msg)\" ]}");_ = writeFile(meta,old);return ok(s,["[main \(h)] \(msg)"])
-        case "log":return ok(s,[(readFile(meta) ?? "нет репозитория")])
-        case "diff":return ok(s,["Diff lite: сравни файлы через cat/grep. Полный Git не встроен."])
-        default:return ok(s,["git init|status|add|commit|log — локальная lite-версия, не полный Git."])
+        case "update":
+            let result=NetworkEngine.fetch(urlString:mirror+"/APKINDEX.tar.gz",timeout:30)
+            if let error=result.error{return err(s,"apk: \(error)")}
+            let names=Archive.extractTarGz(result.data,to:url(home+"/.apk-index"))
+            return ok(s,["fetch \(mirror)/APKINDEX.tar.gz","OK: индекс Alpine v3.21 aarch64 обновлён (\(names.count) файлов)"])
+        case "search":
+            guard let query=args.dropFirst().first else{return err(s,"apk search имя")}
+            guard let indexText=readFile(home+"/.apk-index/APKINDEX") else{return err(s,"apk: сначала apk update")}
+            var hits:[String]=[]
+            for block in indexText.components(separatedBy:"\n\n"){
+                var name="";var version="";var desc=""
+                for line in block.components(separatedBy:"\n"){
+                    if line.hasPrefix("P:"){name=String(line.dropFirst(2))}
+                    if line.hasPrefix("V:"){version=String(line.dropFirst(2))}
+                    if line.hasPrefix("T:"){desc=String(line.dropFirst(2))}
+                }
+                if name.contains(query){hits.append("\(name)-\(version) — \(desc)")}
+            }
+            return ok(s,hits.isEmpty ? ["ничего не найдено"] : Array(hits.prefix(40)))
+        case "add":
+            guard let package=args.dropFirst().first else{return err(s,"apk add пакет")}
+            guard let indexText=readFile(home+"/.apk-index/APKINDEX") else{return err(s,"apk: сначала apk update")}
+            var version:String?
+            for block in indexText.components(separatedBy:"\n\n"){
+                var name="";var found=""
+                for line in block.components(separatedBy:"\n"){
+                    if line.hasPrefix("P:"){name=String(line.dropFirst(2))}
+                    if line.hasPrefix("V:"){found=String(line.dropFirst(2))}
+                }
+                if name==package{version=found;break}
+            }
+            guard let version=version else{return err(s,"apk: пакет \(package) не найден в индексе")}
+            let file="\(package)-\(version).apk"
+            let download=NetworkEngine.fetch(urlString:mirror+"/"+file,timeout:90)
+            guard download.error==nil,download.status==200 else{
+                return err(s,"apk: скачивание \(file) не удалось: \(download.error ?? "HTTP \(download.status)")")
+            }
+            let names=Archive.extractTarGz(download.data,to:url(home+"/alpine-root"))
+            var n=s;if !n.packages.contains(package){n.packages.append(package)}
+            return ok(n,["(1/1) Installing \(package) (\(version)) — \(names.count) файлов в ~/alpine-root","⚠️ ELF-бинарники Alpine на iOS не запустятся без ВМ (LinovaVM). Скрипты и данные — на месте."])
+        case "info":
+            return ok(s,["Установлено в ~/alpine-root: "+s.packages.joined(separator:", ")])
+        default:
+            return ok(s,["apk update|search|add|info — настоящий репозиторий Alpine v3.21 aarch64"])
+        }
+    }
+    static func apt(_ s:ShellState,_ args:[String])->ShellResult{
+        switch args.first{
+        case "update":
+            let result=NetworkEngine.fetch(urlString:"https://ports.ubuntu.com/ubuntu-ports/dists/noble/Release",timeout:30)
+            if let error=result.error{return err(s,"apt: \(error)")}
+            let head=String(data:result.data,encoding:.utf8)?.components(separatedBy:"\n").prefix(6) ?? []
+            return ok(s,["Hit:1 https://ports.ubuntu.com/ubuntu-ports noble Release (HTTP \(result.status))"]+Array(head)+["⚠️ .deb-бинарники Ubuntu на iOS не запустятся. Для пакетов: apk (Alpine) или pip."])
+        case "install":
+            return err(s,"apt: Ubuntu .deb на iOS не запустится (нет ядра Linux/glibc). Попробуй apk add или pip install.")
+        case "list":
+            return ok(s,s.packages.map{"\($0)/pocket [installed]"})
+        default:
+            return ok(s,["apt update — настоящий индекс Ubuntu ports; установка .deb на iOS невозможна, см. apk/pip"])
         }
     }
 
-    // MARK: Python subset (honest: not CPython)
-    static func python(_ s:ShellState,_ args:[String])->ShellResult{
-        if args.first=="--version" || args.first=="-V"{return ok(s,["Python 3.12 pocket-lite (поднабор, не CPython)"])}
-        var code:String
-        if args.first=="-c"{code=args.dropFirst().joined(separator:" ")}
-        else if let f=args.first{guard let t=readFile(resolve(s.cwd,f)) else{return err(s,"python: нет \(f)")};code=t}
-        else{return ok(s,["python файл.py | python -c \"print(1+2)\""])}
-        var vars:[String:PyVal]=[:];var out:[String]=[]
-        let lines=code.components(separatedBy:"\n");var i=0
-        while i<lines.count{
-            let raw=lines[i];let line=raw.trimmingCharacters(in:.whitespaces);i+=1
-            if line.isEmpty || line.hasPrefix("#") || line.hasPrefix("import ") || line.hasPrefix("from "){continue}
-            if line.hasPrefix("for ") && line.hasSuffix(":"){
-                // for x in range(n): / range(a,b)
-                let inner=String(line.dropFirst(4).dropLast())
-                let sides=inner.components(separatedBy:" in ");guard sides.count==2 else{return err(s,"SyntaxError: \(line)")}
-                let varName=sides[0].trimmingCharacters(in:.whitespaces)
-                let rangeExpr=sides[1].trimmingCharacters(in:.whitespaces)
-                guard rangeExpr.hasPrefix("range(") && rangeExpr.hasSuffix(")") else{return err(s,"Поддержан только range() в for")}
-                let nums=String(rangeExpr.dropFirst(6).dropLast()).split(separator:",").compactMap{Int($0.trimmingCharacters(in:.whitespaces))}
-                let seq=nums.count==1 ? Array(0..<nums[0]) : (nums.count>=2 ? Array(nums[0]..<nums[1]) : [])
-                var body:[String]=[];while i<lines.count && (lines[i].hasPrefix(" ") || lines[i].hasPrefix("\t") || lines[i].isEmpty){body.append(lines[i].trimmingCharacters(in:.whitespaces));i+=1}
-                for v in seq.prefix(1000){vars[varName] = .num(Double(v));for b in body{if let e=pyLine(b,&vars,&out){return err(s,e)}}}
+    // MARK: SQLite настоящий (системная libsqlite3 через CPython-модуль недоступна из Swift напрямую — свой движок ниже)
+    static func sqlite(_ s:ShellState,_ args:[String],_ input:[String]?)->ShellResult{
+        // Используем встроенный CPython sqlite3: настоящий SQL-движок.
+        let dbFile=args.first(where:{!$0.hasPrefix("-")}) ?? ":memory:"
+        let sql=args.dropFirst().filter{!$0.hasPrefix("-")}.joined(separator:" ")
+        let query=sql.isEmpty ? (input ?? []).joined(separator:"\n") : sql
+        if query.isEmpty{
+            return ok(s,["SQLite 3 (CPython sqlite3). Использование: sqlite3 база.db \"CREATE TABLE t(x);\" / sqlite3 база.db \"SELECT ...\""])
+        }
+        let dbPath=dbFile==":memory:" ? ":memory:" : url(resolve(s.cwd,dbFile)).path
+        let code="""
+        import sqlite3, sys
+        con = sqlite3.connect(r'''\(dbPath)''')
+        cur = con.cursor()
+        for stmt in r'''\(query.replacingOccurrences(of:"'''",with:""))'''.split(';'):
+            stmt = stmt.strip()
+            if not stmt:
                 continue
-            }
-            if let e=pyLine(line,&vars,&out){return err(s,e)}
-        }
-        return ok(s,out)
+            cur.execute(stmt)
+            if cur.description:
+                for row in cur.fetchall():
+                    print('|'.join('' if v is None else str(v) for v in row))
+        con.commit()
+        con.close()
+        """
+        var exitCode:Int32=0
+        let output=PocketPython.runCode(code,cwd:url(s.cwd).path,argv:[],exitCode:&exitCode)
+        let lines=output.components(separatedBy:"\n").filter{!$0.isEmpty}
+        return .init(state:s,lines:lines.map{.init(kind:exitCode==0 ? .out : .err,text:$0)},action:nil,exitCode:Int(exitCode))
     }
-    enum PyVal{case num(Double),str(String),bool(Bool)
-        var text:String{switch self{case .num(let n):return n==n.rounded() && abs(n)<1e15 ? String(Int(n)) : String(n);case .str(let s):return s;case .bool(let b):return b ? "True" : "False"}}
-        var number:Double?{if case .num(let n)=self{return n};return nil}
-    }
-    static func pyLine(_ line:String,_ vars:inout [String:PyVal],_ out:inout [String])->String?{
-        if line.hasPrefix("print(") && line.hasSuffix(")"){
-            let inner=String(line.dropFirst(6).dropLast())
-            let parts=splitArgs(inner);var vals:[String]=[]
-            for p in parts{guard let v=pyEval(p,vars) else{return "NameError/ValueError: \(p)"};vals.append(v.text)}
-            out.append(vals.joined(separator:" "));return nil
+
+
+    // MARK: Настоящий CPython 3.13 (BeeWare Python-Apple-support)
+    static func python(_ s:ShellState,_ args:[String])->ShellResult{
+        if args.first=="--version" || args.first=="-V"{
+            return ok(s,["Python \(PocketPython.version().components(separatedBy:" ").first ?? "3.13") (CPython, встроенный в приложение)"])
         }
-        if let eq=line.range(of:"="),!line.contains("=="){
-            let name=String(line[..<eq.lowerBound]).trimmingCharacters(in:.whitespaces)
-            let expr=String(line[eq.upperBound...]).trimmingCharacters(in:.whitespaces)
-            guard name.range(of:"^[A-Za-z_][A-Za-z0-9_]*$",options:.regularExpression) != nil,let v=pyEval(expr,vars) else{return "SyntaxError: \(line)"}
-            vars[name]=v;return nil
+        if args.first=="-m"{
+            guard args.count>=2 else{return err(s,"python -m модуль")}
+            if args[1]=="pip"{return pip(s,Array(args.dropFirst(2)))}
+            let code="import runpy,sys; sys.argv=['\(args[1])']+ \(args.dropFirst(2).map{"'\($0)'"}.joined(separator:",")); runpy.run_module('\(args[1])', run_name='__main__')"
+            return runPython(s,code:code,argv:Array(args.dropFirst()))
         }
-        if let v=pyEval(line,vars){out.append(v.text);return nil}
-        return "SyntaxError: неподдерживаемая строка: \(line)"
-    }
-    static func splitArgs(_ s:String)->[String]{var out:[String]=[];var cur="";var q:Character?;var depth=0
-        for ch in s{if let qq=q{cur.append(ch);if ch==qq{q=nil};continue};if ch=="'" || ch=="\""{q=ch;cur.append(ch);continue}
-            if ch=="("{depth+=1};if ch==")"{depth-=1};if ch=="," && depth==0{out.append(cur.trimmingCharacters(in:.whitespaces));cur=""}else{cur.append(ch)}}
-        if !cur.isEmpty{out.append(cur.trimmingCharacters(in:.whitespaces))};return out}
-    static func pyEval(_ exprRaw:String,_ vars:[String:PyVal])->PyVal?{
-        let e=exprRaw.trimmingCharacters(in:.whitespaces)
-        if (e.hasPrefix("'") && e.hasSuffix("'")) || (e.hasPrefix("\"") && e.hasSuffix("\"")){return .str(String(e.dropFirst().dropLast()))}
-        if e=="True"{return .bool(true)};if e=="False"{return .bool(false)}
-        if let v=vars[e]{return v}
-        if e.hasPrefix("len(") && e.hasSuffix(")"){if let v=pyEval(String(e.dropFirst(4).dropLast()),vars){return .num(Double(v.text.count))};return nil}
-        if e.hasPrefix("str(") && e.hasSuffix(")"){if let v=pyEval(String(e.dropFirst(4).dropLast()),vars){return .str(v.text)};return nil}
-        if e.hasPrefix("int(") && e.hasSuffix(")"){if let v=pyEval(String(e.dropFirst(4).dropLast()),vars),let n=v.number ?? Double(v.text){return .num(Double(Int(n)))};return nil}
-        // binary ops lowest precedence first, outside quotes/parens
-        for ops in [["==","!=","<=",">=","<",">"],["+","-"],["*","/","%"]]{
-            if let (l,op,r)=splitOp(e,ops),let a=pyEval(l,vars),let b=pyEval(r,vars){
-                if op=="+" && (a.number==nil || b.number==nil){return .str(a.text+b.text)}
-                guard let x=a.number,let y=b.number else{return nil}
-                switch op{case "+":return .num(x+y);case "-":return .num(x-y);case "*":return .num(x*y)
-                case "/":return y==0 ? nil : .num(x/y);case "%":return y==0 ? nil : .num(x.truncatingRemainder(dividingBy:y))
-                case "==":return .bool(x==y);case "!=":return .bool(x != y);case "<":return .bool(x<y);case ">":return .bool(x>y)
-                case "<=":return .bool(x<=y);case ">=":return .bool(x>=y);default:return nil}
-            }
+        var code:String
+        var argv:[String]=[]
+        if args.first=="-c"{
+            code=args.dropFirst().first ?? ""
+            argv=Array(args.dropFirst(2))
+        }else if let f=args.first{
+            guard let t=readFile(resolve(s.cwd,f)) else{return err(s,"python: нет \(f)")}
+            code=t;argv=Array(args.dropFirst())
+        }else{
+            return ok(s,["Python \(PocketPython.version())","python файл.py | python -c \"print(1+2)\" | python -m pip install пакет"])
         }
-        if e.hasPrefix("(") && e.hasSuffix(")"){return pyEval(String(e.dropFirst().dropLast()),vars)}
-        if e.hasPrefix("-"),let v=pyEval(String(e.dropFirst()),vars),let n=v.number{return .num(-n)}
-        if let n=Double(e){return .num(n)}
-        return nil
+        return runPython(s,code:code,argv:argv)
     }
-    static func splitOp(_ e:String,_ ops:[String])->(String,String,String)?{
-        let a=Array(e);var depth=0;var q:Character?;var i=a.count-1
-        while i>0{let ch=a[i]
-            if let qq=q{if ch==qq{q=nil};i-=1;continue}
-            if ch=="'" || ch=="\""{q=ch;i-=1;continue}
-            if ch==")"{depth+=1};if ch=="("{depth-=1}
-            if depth==0{for op in ops{let o=Array(op);if i+o.count<=a.count && Array(a[i..<(i+o.count)])==o{
-                // avoid unary minus / exponent confusion
-                if op=="-" && "*/%+-(".contains(a[i-1]){continue}
-                return (String(a[..<i]),op,String(a[(i+o.count)...]))}}}
-            i-=1}
-        return nil
+    static func runPython(_ s:ShellState,code:String,argv:[String])->ShellResult{
+        var exitCode:Int32=0
+        let output=PocketPython.runCode(code,cwd:url(s.cwd).path,argv:argv,exitCode:&exitCode)
+        var lines=output.components(separatedBy:"\n")
+        if lines.last==""{lines.removeLast()}
+        return .init(state:s,lines:lines.map{.init(kind:exitCode==0 ? .out : .err,text:$0)},action:nil,exitCode:Int(exitCode))
     }
     static func completions(_ input:String,_ s:ShellState)->[String]{
         let parts=input.split(separator:" ",omittingEmptySubsequences:false).map(String.init)

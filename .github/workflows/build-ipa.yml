@@ -14,8 +14,8 @@ concurrency:
 
 jobs:
   build:
-    runs-on: macos-15
-    timeout-minutes: 30
+    runs-on: macos-26
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
 
@@ -25,6 +25,25 @@ jobs:
           if [ -z "$LATEST" ]; then echo "::error::No Xcode found"; exit 1; fi
           sudo xcode-select -s "$LATEST/Contents/Developer"
           xcodebuild -version
+
+      - name: Fetch CPython 3.13 (BeeWare Python-Apple-support)
+        run: |
+          set -e
+          curl -fL -o /tmp/python-ios.tar.gz \
+            https://github.com/beeware/Python-Apple-support/releases/download/3.13-b10/Python-3.13-iOS-support.b10.tar.gz
+          mkdir -p Vendor PocketUbuntu/python-stdlib
+          tar xzf /tmp/python-ios.tar.gz -C Vendor Python.xcframework
+          tar xzf /tmp/python-ios.tar.gz -C /tmp \
+            Python.xcframework/ios-arm64/lib/python3.13
+          cp -R /tmp/Python.xcframework/ios-arm64/lib/python3.13/. PocketUbuntu/python-stdlib/
+          rm -rf PocketUbuntu/python-stdlib/test \
+                 PocketUbuntu/python-stdlib/idlelib \
+                 PocketUbuntu/python-stdlib/turtledemo \
+                 PocketUbuntu/python-stdlib/lib2to3 \
+                 PocketUbuntu/python-stdlib/__pycache__
+          find PocketUbuntu/python-stdlib -name '__pycache__' -type d -prune -exec rm -rf {} +
+          du -sh Vendor/Python.xcframework PocketUbuntu/python-stdlib
+          test -f PocketUbuntu/python-stdlib/encodings/__init__.py
 
       - name: Build unsigned app
         run: |
@@ -37,7 +56,7 @@ jobs:
             -derivedDataPath build \
             CODE_SIGNING_ALLOWED=NO \
             build 2>&1 | tee build.log || {
-              grep -E 'error:' build.log | head -10 | while IFS= read -r line; do
+              grep -E 'error:' build.log | head -20 | while IFS= read -r line; do
                 esc=$(printf '%s' "$line" | sed 's/%/%25/g; s/\r/%0D/g')
                 echo "::error::$esc"
               done
@@ -50,6 +69,9 @@ jobs:
           test -d "$APP" || { echo "::error::PocketUbuntu.app not produced"; find build -maxdepth 4; exit 1; }
           /usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$APP/Info.plist"
           /usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP/Info.plist"
+          ls "$APP/Frameworks" || true
+          test -d "$APP/Frameworks/Python.framework" || echo "::warning::Python.framework не встроен"
+          test -f "$APP/python-stdlib/encodings/__init__.py" || echo "::warning::python-stdlib не в бандле"
           mkdir -p Payload
           cp -R "$APP" Payload/
           ditto -c -k --sequesterRsrc --keepParent Payload PocketUbuntu.ipa
