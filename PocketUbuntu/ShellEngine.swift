@@ -18,6 +18,7 @@ struct FSEntry: Identifiable, Equatable { var id:String{path}; var name:String; 
 enum ShellEngine {
     static let home = "/home/ubuntu"
     static let commands = ["help","ls","cd","pwd","mkdir","rmdir","rm","cp","mv","cat","echo","printf","grep","find","chmod","touch","head","tail","wc","sort","uniq","tree","du","df","stat","file","basename","dirname","which","env","export","alias","history","clear","date","whoami","uname","hostname","ps","top","free","uptime","python","python3","pip","pip3","git","apt","apt-get","apk","nano","edit","sed","awk","cut","tr","rev","base64","sha256sum","md5sum","seq","test","source","bot","ai","sqlite3","curl","wget","ping","nslookup","host","dig","nc","netstat","ifconfig","ip","ssh","scp","unzip","tar","zip","gzip","gunzip","jq","linux","man","exit"]
+    static let fm=FileManager.default
     static var rootURL: URL { FileManager.default.urls(for:.documentDirectory,in:.userDomainMask).first!.appendingPathComponent("PocketUbuntuRoot",isDirectory:true) }
     static func url(_ virtual:String)->URL { var u=rootURL; for p in virtual.split(separator:"/"){u.appendPathComponent(String(p))}; return u }
     static func ensureSeed(){

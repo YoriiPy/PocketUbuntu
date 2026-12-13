@@ -286,8 +286,8 @@ enum GitEngine {
         return Outcome(lines: [], code: 0)
     }
 
-    private static func signature(_ repo: OpaquePointer, env: [String: String]) -> OpaquePointer? {
-        var signature: OpaquePointer?
+    private static func signature(_ repo: OpaquePointer, env: [String: String]) -> UnsafeMutablePointer<git_signature>? {
+        var signature: UnsafeMutablePointer<git_signature>?
         if git_signature_default(&signature, repo) == 0 { return signature }
         let name = env["GIT_AUTHOR_NAME"] ?? "Pocket Ubuntu"
         let email = env["GIT_AUTHOR_EMAIL"] ?? "ubuntu@pocket.local"
@@ -323,8 +323,8 @@ enum GitEngine {
         }
         defer { if let parent = parent { git_commit_free(parent) } }
         var commitOID = git_oid()
-        let parents: [OpaquePointer?] = [parent]
-        let code = parents.withUnsafeBufferPointer { buffer -> Int32 in
+        var parents: [OpaquePointer?] = [parent]
+        let code = parents.withUnsafeMutableBufferPointer { buffer -> Int32 in
             git_commit_create(&commitOID, repo, "HEAD", author, author, nil, message, tree, parentCount, buffer.baseAddress)
         }
         if code != 0 { return fail(lastError()) }
@@ -567,8 +567,8 @@ enum GitEngine {
         defer { git_annotated_commit_free(annotated) }
         var analysis = GIT_MERGE_ANALYSIS_NONE
         var preference = GIT_MERGE_PREFERENCE_NONE
-        let heads: [OpaquePointer?] = [annotated]
-        let analysisCode = heads.withUnsafeBufferPointer { buffer in
+        var heads: [OpaquePointer?] = [annotated]
+        let analysisCode = heads.withUnsafeMutableBufferPointer { buffer in
             git_merge_analysis(&analysis, &preference, repo, buffer.baseAddress, 1)
         }
         guard analysisCode == 0 else { return fail(lastError()) }
@@ -633,7 +633,7 @@ enum GitEngine {
         guard git_repository_config(&config, repo) == 0, let config = config else { return fail(lastError()) }
         defer { git_config_free(config) }
         if args.contains("--list") || args.contains("-l") {
-            var iterator: OpaquePointer?
+            var iterator: UnsafeMutablePointer<git_config_iterator>?
             guard git_config_iterator_new(&iterator, config) == 0, let iterator = iterator else { return fail(lastError()) }
             defer { git_config_iterator_free(iterator) }
             var lines: [String] = []
