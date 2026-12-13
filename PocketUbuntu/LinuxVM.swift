@@ -7,6 +7,9 @@ import Darwin
 // apk ставит настоящие ELF aarch64 внутри гостя, сеть NAT (slirp),
 // диск virtio-blk с apkovl + apk cache переживает перезапуск.
 
+@_cdecl("pocket_linux_anchor")
+func pocketLinuxAnchor() {}
+
 enum LinuxMode: String {
     case tci = "TCI (без JIT)"
     case jit = "JIT"
@@ -51,13 +54,10 @@ final class LinuxVM: ObservableObject {
             && (info.kp_proc.p_flag & 0x800) != 0
     }
 
-    @_cdecl("pocket_linux_anchor")
-    private static func anchor() {}
-
     /// В LiveContainer Bundle.main — хост; гостевой бандл ищем через dladdr.
     static var guestBundlePath: String {
         var info = Dl_info()
-        let fn: @convention(c) () -> Void = anchor
+        let fn: @convention(c) () -> Void = pocketLinuxAnchor
         if dladdr(unsafeBitCast(fn, to: UnsafeRawPointer.self), &info) != 0,
            let fname = info.dli_fname {
             var url = URL(fileURLWithPath: String(cString: fname))
