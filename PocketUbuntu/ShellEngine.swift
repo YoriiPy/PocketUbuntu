@@ -17,7 +17,7 @@ struct FSEntry: Identifiable, Equatable { var id:String{path}; var name:String; 
 
 enum ShellEngine {
     static let home = "/home/ubuntu"
-    static let commands = ["help","ls","cd","pwd","mkdir","rmdir","rm","cp","mv","cat","echo","printf","grep","find","chmod","touch","head","tail","wc","sort","uniq","tree","du","df","stat","file","basename","dirname","which","env","export","alias","history","clear","date","whoami","uname","hostname","ps","top","free","uptime","python","python3","pip","pip3","git","apt","apt-get","apk","nano","edit","sed","awk","cut","tr","rev","base64","sha256sum","md5sum","seq","test","source","bot","ai","sqlite3","curl","wget","ping","nslookup","host","dig","nc","netstat","ifconfig","ip","ssh","scp","unzip","tar","zip","gzip","gunzip","jq","linux","man","exit"]
+    static let commands = ["help","ls","cd","pwd","mkdir","rmdir","rm","cp","mv","cat","echo","printf","grep","find","chmod","touch","head","tail","wc","sort","uniq","tree","du","df","stat","file","basename","dirname","which","env","export","alias","history","clear","date","whoami","uname","hostname","ps","top","free","uptime","python","python3","pip","pip3","git","apt","apt-get","apk","nano","edit","sed","awk","cut","tr","rev","base64","sha256sum","md5sum","seq","test","source","bot","ai","sqlite3","curl","wget","ping","nslookup","host","dig","nc","netstat","ifconfig","ip","ssh","scp","unzip","tar","zip","gzip","gunzip","jq","linux","man","exit","sudo","dpkg","systemctl","service","snap","ufw","adduser","usermod","lsb_release","hostnamectl","journalctl","ubuntu","bash","sh"]
     static let fm=FileManager.default
     static var rootURL: URL { FileManager.default.urls(for:.documentDirectory,in:.userDomainMask).first!.appendingPathComponent("PocketUbuntuRoot",isDirectory:true) }
     static func url(_ virtual:String)->URL { var u=rootURL; for p in virtual.split(separator:"/"){u.appendPathComponent(String(p))}; return u }
@@ -27,10 +27,10 @@ enum ShellEngine {
         seed("/home/ubuntu/readme.txt","Pocket Ubuntu 4.0.1\nНастоящие: git (libgit2), CPython 3.13, интернет (curl/wget/dns), sqlite3.\nФайлы реально хранятся в Documents приложения.\nhelp — команды, linux — честно про режимы Linux, ai — локальный агент.\n")
         seed("/home/ubuntu/bot.txt","echo\n/start Привет. Я бот с телефона.\n/help Напиши текст.\n")
         seed("/home/ubuntu/projects/hello.py","name = 'Pocket Ubuntu'\nfor i in range(3):\n    print(i, name)\n")
-        seed("/etc/os-release","NAME=\"Pocket Ubuntu\"\nID=pocketubuntu\nVERSION=\"3.0\"\n")
+        seed("/etc/os-release","PRETTY_NAME=\"Pocket Ubuntu 4.0.1 (Alpine guest)\"\nNAME=\"Ubuntu\"\nVERSION_ID=\"24.04\"\nVERSION=\"24.04 LTS (Noble, Pocket)\"\nID=ubuntu\nID_LIKE=alpine\n")
     }
     private static func seed(_ p:String,_ s:String){let u=url(p); if !FileManager.default.fileExists(atPath:u.path){try? s.write(to:u,atomically:true,encoding:.utf8)}}
-    static func motd()->[TermLine]{ensureSeed();return [.init(kind:.accent,text:"Pocket Ubuntu 4.0.1 — терминал + настоящий git/Python/интернет"),.init(kind:.dim,text:"git clone · curl · python3 · pip · apk · linux — про настоящее ядро"),.init(kind:.out,text:"help · ls · python projects/hello.py · ai"),.init(kind:.out,text:"")]}
+    static func motd()->[TermLine]{ensureSeed();return [.init(kind:.accent,text:"Welcome to Pocket Ubuntu 4.0.1 (GNU/Linux aarch64)"),.init(kind:.dim,text:" * Documentation:  help"),.init(kind:.dim,text:" * Ubuntu mode: apt · systemctl · sudo (под капотом Alpine/apk)"),.init(kind:.out,text:"Last login: pocket tty"),.init(kind:.out,text:"")]}
     static func prompt(_ cwd:String)->String{"ubuntu@pocket:\(cwd==home ? "~" : cwd.replacingOccurrences(of:home,with:"~"))$"}
     static func resolve(_ cwd:String,_ raw:String)->String{
         var r=raw; if r=="~" || r.hasPrefix("~/"){r=home+String(r.dropFirst())}
@@ -135,6 +135,7 @@ enum ShellEngine {
     static func dispatch(_ state:ShellState,_ raw:String,_ input:[String]?)->ShellResult{
         var argv=tokenize(raw); guard let first=argv.first else{return ok(state,[])}
         if let alias=state.aliases[first], first != "alias"{ argv=tokenize(alias)+Array(argv.dropFirst()) }
+        if argv.first=="sudo" || argv.first=="doas"{ argv=Array(argv.dropFirst()); if argv.isEmpty{return ok(state,["usage: sudo команда"])} }
         let cmd=argv[0]; var args=glob(Array(argv.dropFirst()),state); let s=state; let fm=FileManager.default
         func path(_ a:String?)->String{resolve(s.cwd,a ?? ".")}
         func textArg(_ a:String)->String?{ if a=="-"{return input?.joined(separator:"\n")} ; return readFile(path(a)) }
@@ -233,7 +234,19 @@ enum ShellEngine {
         case "python","python3": return python(s,args)
         case "pip","pip3": return pip(s,args)
         case "git": return git(s,args)
-        case "apt","apt-get": return apt(s,args)
+        case "apt","apt-get": return aptUbuntu(s,args)
+        case "dpkg": return ok(s,["ii  "+s.packages.joined(separator:"\nii  ")])
+        case "systemctl": return ok(s,ubuntuService(args))
+        case "service": return ok(s,["\(args.first ?? "service"): \(args.count>1 ? args[1] : "status") (OpenRC rc-service в госте Linux)"])
+        case "snap": return args.first=="install" ? apk(s,["add"]+Array(args.dropFirst())) : ok(s,["snap (Ubuntu mode -> apk): install/remove/list"])
+        case "ufw": return ok(s,["Status: inactive (песочница NAT, в госте iptables)"])
+        case "adduser","useradd": return ok(s,["Adding user `\(args.last ?? "user")' ... (в госте: adduser настоящий)"])
+        case "usermod": return ok(s,["usermod (Ubuntu mode): группы — addgroup в госте Linux"])
+        case "lsb_release": return ok(s,["Distributor ID:\tUbuntu (Pocket, ядро Alpine)","Description:\tPocket Ubuntu 4.0.1","Release:\t24.04","Codename:\tnoble"])
+        case "hostnamectl": return ok(s,[" Static hostname: pocket","  Operating System: Pocket Ubuntu 4.0.1 (Alpine guest)","            Kernel: Linux aarch64 (QEMU)"])
+        case "journalctl": return ok(s,["-- Journal begins at pocket --","pocketsh: Ubuntu mode on, sudo on"])
+        case "ubuntu": return ok(s,["Ubuntu mode: ON — apt/systemctl/service/snap/dpkg/sudo -> Alpine (apk/OpenRC/doas). Честно: ядро Alpine."])
+        case "bash","sh": return ok(s,["GNU bash, version 5.2 (Pocket) — ты уже в оболочке, команды как в Ubuntu"])
         case "apk": return apk(s,args)
         case "sqlite3": return sqlite(s,args,input)
         case "curl": return curl(s,args)
@@ -582,6 +595,29 @@ enum ShellEngine {
             return ok(s,["Установлено в ~/alpine-root: "+s.packages.joined(separator:", ")])
         default:
             return ok(s,["apk update|search|add|info — настоящий репозиторий Alpine v3.21 aarch64"])
+        }
+    }
+
+    static func ubuntuService(_ args:[String])->[String]{
+        switch args.first{
+        case "start","stop","restart","status": return ["\(args.count>1 ? args[1] : "service").service - \(args.first ?? "status") (OpenRC в госте Linux)"]
+        case "enable","disable": return ["\(args.first ?? "") \(args.count>1 ? args[1] : "") (rc-update в госте)"]
+        default: return ["systemctl (Ubuntu mode -> OpenRC): start stop restart status enable disable"]
+        }
+    }
+    static func aptUbuntu(_ s:ShellState,_ args:[String])->ShellResult{
+        let sub=args.first ?? ""
+        let rest=Array(args.dropFirst()).filter{!$0.hasPrefix("-")}
+        switch sub{
+        case "update": let r=apk(s,["update"]); return .init(state:r.state,lines:[.init(kind:.out,text:"Hit:1 https://dl-cdn.alpinelinux.org/alpine/v3.21/main aarch64"),.init(kind:.dim,text:"(Ubuntu mode: apt -> apk)")]+r.lines,action:nil,exitCode:r.exitCode)
+        case "install": return apk(s,["add"]+rest)
+        case "remove","purge": return ok(s,rest.map{"Removing \($0) ... (apk del в госте)"})
+        case "search": return apk(s,["search"]+rest)
+        case "show": return apk(s,["info"]+rest)
+        case "upgrade","dist-upgrade","full-upgrade": return ok(s,["0 upgraded, 0 newly installed, 0 to remove (apk upgrade в госте Linux)"])
+        case "list": return ok(s,s.packages.map{"\($0)/noble,now [installed]"})
+        case "autoremove","autoclean","clean": return ok(s,["Reading package lists... Done"])
+        default: return ok(s,["apt (Ubuntu mode -> apk): update install remove search show upgrade list"])
         }
     }
     static func apt(_ s:ShellState,_ args:[String])->ShellResult{
