@@ -327,7 +327,7 @@ struct SettingsView:View{
         NavigationStack{
             Form{
                 Section("Тема"){
-                    Picker("Тема",selection:$app.theme){ForEach(AppTheme.allCases){Text($0.rawValue).tag($0)}}
+                    Picker("Тема",selection:$app.theme){ForEach(AppTheme.allCases){t in HStack{Circle().fill(t.accent).frame(width:14,height:14);Text(t.rawValue)}.tag(t)}}
                     HStack{Text("Шрифт");Slider(value:$app.fontSize,in:11...20,step:1);Text("\(Int(app.fontSize))")}
                 }
                 Section("Локальный AI"){

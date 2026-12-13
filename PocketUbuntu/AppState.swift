@@ -6,11 +6,35 @@ struct TerminalSession: Identifiable, Codable, Equatable {
     var id=UUID(); var title="bash"; var shell=ShellState(); var lines:[TermLine]=ShellEngine.motd(); var historyIndex:Int?
 }
 enum AppTheme:String,CaseIterable,Identifiable{
-    case ubuntu="Ubuntu",dracula="Dracula",solarized="Solarized",matrix="Matrix",light="Светлая"
+    case ubuntu="Ubuntu",matrix="Зелёно-чёрная",redViolet="Красно-фиолетовая",greenBeige="Зелёно-бежевая",dracula="Dracula",solarized="Solarized",nord="Nord",gruvbox="Gruvbox",catppuccin="Catppuccin",light="Светлая"
     var id:String{rawValue}
-    var bg:Color{switch self{case .ubuntu:Color(red:0.16,green:0.04,blue:0.10);case .dracula:Color(red:0.16,green:0.16,blue:0.21);case .solarized:Color(red:0.0,green:0.17,blue:0.21);case .matrix:.black;case .light:Color(red:0.96,green:0.94,blue:0.92)}}
-    var fg:Color{self == .light ? .black : .white}
-    var accent:Color{switch self{case .ubuntu:Color(red:0.91,green:0.33,blue:0.13);case .dracula:Color(red:0.74,green:0.58,blue:0.98);case .solarized:Color(red:0.15,green:0.55,blue:0.82);case .matrix:.green;case .light:Color(red:0.91,green:0.33,blue:0.13)}}
+    var bg:Color{switch self{
+        case .ubuntu:Color(red:0.16,green:0.04,blue:0.10)
+        case .matrix:.black
+        case .redViolet:Color(red:0.16,green:0.03,blue:0.18)
+        case .greenBeige:Color(red:0.93,green:0.90,blue:0.80)
+        case .dracula:Color(red:0.16,green:0.16,blue:0.21)
+        case .solarized:Color(red:0.0,green:0.17,blue:0.21)
+        case .nord:Color(red:0.18,green:0.20,blue:0.25)
+        case .gruvbox:Color(red:0.16,green:0.13,blue:0.10)
+        case .catppuccin:Color(red:0.12,green:0.12,blue:0.18)
+        case .light:Color(red:0.96,green:0.94,blue:0.92)}}
+    var fg:Color{switch self{
+        case .greenBeige:Color(red:0.15,green:0.22,blue:0.14)
+        case .light:.black
+        case .matrix:Color(red:0.2,green:1.0,blue:0.35)
+        default:.white}}
+    var accent:Color{switch self{
+        case .ubuntu:Color(red:0.91,green:0.33,blue:0.13)
+        case .matrix:.green
+        case .redViolet:Color(red:0.95,green:0.25,blue:0.45)
+        case .greenBeige:Color(red:0.25,green:0.48,blue:0.28)
+        case .dracula:Color(red:0.74,green:0.58,blue:0.98)
+        case .solarized:Color(red:0.15,green:0.55,blue:0.82)
+        case .nord:Color(red:0.53,green:0.75,blue:0.82)
+        case .gruvbox:Color(red:0.98,green:0.74,blue:0.18)
+        case .catppuccin:Color(red:0.80,green:0.65,blue:0.97)
+        case .light:Color(red:0.91,green:0.33,blue:0.13)}}
 }
 
 @MainActor final class AppState: ObservableObject{
