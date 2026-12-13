@@ -303,7 +303,7 @@ enum ShellEngine {
                 let nums=String(rangeExpr.dropFirst(6).dropLast()).split(separator:",").compactMap{Int($0.trimmingCharacters(in:.whitespaces))}
                 let seq=nums.count==1 ? Array(0..<nums[0]) : (nums.count>=2 ? Array(nums[0]..<nums[1]) : [])
                 var body:[String]=[];while i<lines.count&&(lines[i].hasPrefix(" ")||lines[i].hasPrefix("\t")||lines[i].isEmpty){body.append(lines[i].trimmingCharacters(in:.whitespaces));i+=1}
-                for v in seq.prefix(1000){vars[varName]=.num(Double(v));for b in body{if let e=pyLine(b,&vars,&out){return err(s,e)}}}
+                for v in seq.prefix(1000){vars[varName] = .num(Double(v));for b in body{if let e=pyLine(b,&vars,&out){return err(s,e)}}}
                 continue
             }
             if let e=pyLine(line,&vars,&out){return err(s,e)}

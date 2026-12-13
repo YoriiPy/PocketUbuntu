@@ -138,7 +138,7 @@ enum BackgroundAgent {
         try? BGTaskScheduler.shared.submit(req)
     }
     static func notify(title:String,body:String){
-        let c=UNMutableNotificationContent();c.title=title;c.body=body;c.sound=.default
+        let c=UNMutableNotificationContent();c.title=title;c.body=body;c.sound = .default
         let req=UNNotificationRequest(identifier:UUID().uuidString,content:c,trigger:nil)
         UNUserNotificationCenter.current().add(req)
     }

@@ -168,7 +168,7 @@ struct FilesView:View{
     @State private var path=ShellEngine.home
     @State private var editPath:String?
     @State private var draft=""
-    @State private var newName="";refresh+=1
+    @State private var newName=""
     @State private var showNew=false
     @State private var refresh=0
     var body:some View{
