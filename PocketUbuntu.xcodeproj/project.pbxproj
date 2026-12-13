@@ -23,7 +23,7 @@
 		BF0000000000000000000028 /* python-stdlib in Resources */ = {isa = PBXBuildFile; fileRef = FR0000000000000000000028 /* python-stdlib */; };
 		BF0000000000000000000015 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = FR0000000000000000000015 /* Assets.xcassets */; };
 		BF0000000000000000000016 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = FR0000000000000000000016 /* PrivacyInfo.xcprivacy */; };
-		BF0000000000000000000029 /* LinuxVM.swift in Sources */ = {isa = PBXBuildFile; fileRef = FR0000000000000000000029 /* LinuxVM.swift */; };
+		BF0000000000000000000035 /* LinuxVM.swift in Sources */ = {isa = PBXBuildFile; fileRef = FR0000000000000000000035 /* LinuxVM.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -37,7 +37,7 @@
 		FR0000000000000000000021 /* GitEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GitEngine.swift; sourceTree = "<group>"; };
 		FR0000000000000000000022 /* NetworkEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NetworkEngine.swift; sourceTree = "<group>"; };
 		FR0000000000000000000023 /* Archive.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Archive.swift; sourceTree = "<group>"; };
-		FR0000000000000000000029 /* LinuxVM.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LinuxVM.swift; sourceTree = "<group>"; };
+		FR0000000000000000000035 /* LinuxVM.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LinuxVM.swift; sourceTree = "<group>"; };
 		FR0000000000000000000024 /* PythonBridge.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = PythonBridge.m; sourceTree = "<group>"; };
 		FR0000000000000000000029 /* PythonBridge.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = PythonBridge.h; sourceTree = "<group>"; };
 		FR0000000000000000000030 /* PocketUbuntu-Bridging-Header.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = "PocketUbuntu-Bridging-Header.h"; sourceTree = "<group>"; };
@@ -96,7 +96,7 @@
 				FR0000000000000000000022 /* NetworkEngine.swift */,
 				FR0000000000000000000023 /* Archive.swift */,
 				FR0000000000000000000024 /* PythonBridge.m */,
-				FR0000000000000000000029 /* LinuxVM.swift */,
+				FR0000000000000000000035 /* LinuxVM.swift */,
 				FR0000000000000000000029 /* PythonBridge.h */,
 				FR0000000000000000000030 /* PocketUbuntu-Bridging-Header.h */,
 				FR0000000000000000000026 /* Python.xcframework */,
@@ -204,7 +204,7 @@
 				BF0000000000000000000022 /* NetworkEngine.swift in Sources */,
 				BF0000000000000000000023 /* Archive.swift in Sources */,
 				BF0000000000000000000024 /* PythonBridge.m in Sources */,
-				BF0000000000000000000029 /* LinuxVM.swift in Sources */,
+				BF0000000000000000000035 /* LinuxVM.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
