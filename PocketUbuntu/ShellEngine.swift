@@ -24,13 +24,13 @@ enum ShellEngine {
     static func ensureSeed(){
         let fm=FileManager.default
         for d in ["/home/ubuntu/projects","/home/ubuntu/documents","/home/ubuntu/downloads","/tmp","/usr/bin","/etc"]{try? fm.createDirectory(at:url(d),withIntermediateDirectories:true)}
-        seed("/home/ubuntu/readme.txt","Pocket Ubuntu 4.0\nНастоящие: git (libgit2), CPython 3.13, интернет (curl/wget/dns), sqlite3.\nФайлы реально хранятся в Documents приложения.\nhelp — команды, linux — честно про режимы Linux, ai — локальный агент.\n")
+        seed("/home/ubuntu/readme.txt","Pocket Ubuntu 4.0.1\nНастоящие: git (libgit2), CPython 3.13, интернет (curl/wget/dns), sqlite3.\nФайлы реально хранятся в Documents приложения.\nhelp — команды, linux — честно про режимы Linux, ai — локальный агент.\n")
         seed("/home/ubuntu/bot.txt","echo\n/start Привет. Я бот с телефона.\n/help Напиши текст.\n")
         seed("/home/ubuntu/projects/hello.py","name = 'Pocket Ubuntu'\nfor i in range(3):\n    print(i, name)\n")
         seed("/etc/os-release","NAME=\"Pocket Ubuntu\"\nID=pocketubuntu\nVERSION=\"3.0\"\n")
     }
     private static func seed(_ p:String,_ s:String){let u=url(p); if !FileManager.default.fileExists(atPath:u.path){try? s.write(to:u,atomically:true,encoding:.utf8)}}
-    static func motd()->[TermLine]{ensureSeed();return [.init(kind:.accent,text:"Pocket Ubuntu 4.0 — терминал + настоящий git/Python/интернет"),.init(kind:.dim,text:"git clone · curl · python3 · pip · apk · linux — про настоящее ядро"),.init(kind:.out,text:"help · ls · python projects/hello.py · ai"),.init(kind:.out,text:"")]}
+    static func motd()->[TermLine]{ensureSeed();return [.init(kind:.accent,text:"Pocket Ubuntu 4.0.1 — терминал + настоящий git/Python/интернет"),.init(kind:.dim,text:"git clone · curl · python3 · pip · apk · linux — про настоящее ядро"),.init(kind:.out,text:"help · ls · python projects/hello.py · ai"),.init(kind:.out,text:"")]}
     static func prompt(_ cwd:String)->String{"ubuntu@pocket:\(cwd==home ? "~" : cwd.replacingOccurrences(of:home,with:"~"))$"}
     static func resolve(_ cwd:String,_ raw:String)->String{
         var r=raw; if r=="~" || r.hasPrefix("~/"){r=home+String(r.dropFirst())}

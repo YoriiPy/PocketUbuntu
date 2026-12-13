@@ -196,9 +196,60 @@ enum GitEngine {
         } else {
             code = git_clone(&repo, url, target.path, &options)
         }
-        if code != 0 { return fail("clone failed: \(lastError())") }
+        if code != 0 {
+            // libgit2 build may lack HTTPS transport registration on iOS
+            // ("unsupported URL protocol"): fall back to GitHub zipball.
+            if let fallback = cloneViaGitHubZip(url: url, target: target, name: name, branch: branchName, env: env) {
+                return fallback
+            }
+            return fail("clone failed: \(lastError())")
+        }
         if let repo = repo { git_repository_free(repo) }
         return Outcome(lines: ["Cloning into '\(name)'...", "done. cd \(name)"], code: 0)
+    }
+
+    private static func cloneViaGitHubZip(url: String, target: URL, name: String, branch: String?, env: [String: String]) -> Outcome? {
+        guard let parsed = URL(string: url), parsed.host == "github.com" else { return nil }
+        let parts = parsed.path.split(separator: "/").map(String.init)
+        guard parts.count >= 2 else { return nil }
+        let owner = parts[0]
+        var repoName = parts[1]
+        if repoName.hasSuffix(".git") { repoName = String(repoName.dropLast(4)) }
+        let ref = branch ?? "HEAD"
+        guard let zipURL = URL(string: "https://api.github.com/repos/\(owner)/\(repoName)/zipball/\(ref)") else { return nil }
+        var request = URLRequest(url: zipURL)
+        request.setValue("PocketUbuntu", forHTTPHeaderField: "User-Agent")
+        let token = env["GITHUB_TOKEN"] ?? env["GIT_TOKEN"] ?? ""
+        if !token.isEmpty { request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization") }
+        var data: Data?
+        var status = 0
+        let sem = DispatchSemaphore(value: 0)
+        URLSession.shared.dataTask(with: request) { d, r, _ in
+            data = d
+            status = (r as? HTTPURLResponse)?.statusCode ?? 0
+            sem.signal()
+        }.resume()
+        _ = sem.wait(timeout: .now() + 120)
+        guard status == 200, let zip = data, !zip.isEmpty else { return nil }
+        let fm = FileManager.default
+        let tmp = fm.temporaryDirectory.appendingPathComponent("clone-\(UUID().uuidString)")
+        let extracted = Archive.extractZip(zip, to: tmp)
+        guard !extracted.isEmpty,
+              let top = (try? fm.contentsOfDirectory(atPath: tmp.path))?.first else { return nil }
+        let src = tmp.appendingPathComponent(top)
+        try? fm.createDirectory(at: target, withIntermediateDirectories: true)
+        for item in (try? fm.contentsOfDirectory(atPath: src.path)) ?? [] {
+            try? fm.moveItem(at: src.appendingPathComponent(item), to: target.appendingPathComponent(item))
+        }
+        try? fm.removeItem(at: tmp)
+        var repo: OpaquePointer?
+        if git_repository_init(&repo, target.path, 0) == 0, let repo = repo {
+            var remote: OpaquePointer?
+            git_remote_create(&remote, repo, "origin", url)
+            if let remote = remote { git_remote_free(remote) }
+            git_repository_free(repo)
+        }
+        return Outcome(lines: ["Cloning into '\(name)'...", "done (GitHub zip fallback, HTTPS). cd \(name)"], code: 0)
     }
 
     private static func status(_ repo: OpaquePointer) -> Outcome {

@@ -1,7 +1,7 @@
-# Pocket Ubuntu 4.0 🐧
+# Pocket Ubuntu 4.0.1 🐧
 
 Локальный Linux-терминал для iPhone (iOS 17+, unsigned IPA, установка через
-LiveContainer / sideload). Версия 4.0 — настоящее ядро Linux: вкладка **Linux** запускает Alpine
+LiveContainer / sideload). Версия 4.0.1 — настоящее ядро Linux: вкладка **Linux** запускает Alpine
 Linux aarch64 в QEMU (dual TCI без JIT / JIT через StikDebug legacy.js),
 serial shell, apk с настоящими ELF внутри гостя, NAT, SSH 127.0.0.1:2222,
 диск 2 ГБ с сохранением. Плюс настоящие git, Python и интернет в терминале.
