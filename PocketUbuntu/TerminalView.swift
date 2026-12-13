@@ -1,296 +1,353 @@
 import SwiftUI
+import UniformTypeIdentifiers
+import Vision
+import PDFKit
 
-struct TerminalView: View {
-    @State private var shell = ShellState()
-    @State private var lines = ShellEngine.motd()
-    @State private var input = ""
-    @State private var askingToken = false
-    @State private var session: Session?
-    @State private var editPath: String?
-    @State private var draft = ""
-    @FocusState private var focused: Bool
-
-    private let fsKey = "pocket-ubuntu-fs"
-    private let tokenKey = "pocket-ubuntu-token"
-
-    var body: some View {
-        ZStack {
-            LinearGradient(
-                colors: [Color(red: 0.55, green: 0.16, blue: 0.08), Color(red: 0.10, green: 0.02, blue: 0.08)],
-                startPoint: .topLeading,
-                endPoint: .bottom
-            )
-            .ignoresSafeArea()
-
-            VStack(spacing: 10) {
-                header
-                ScrollViewReader { proxy in
-                    ScrollView {
-                        LazyVStack(alignment: .leading, spacing: 2) {
-                            ForEach(lines) { line in
-                                Text(line.text.isEmpty ? " " : line.text)
-                                    .font(.system(size: 14, design: .monospaced))
-                                    .foregroundStyle(color(line.kind))
-                                    .frame(maxWidth: .infinity, alignment: .leading)
-                                    .id(line.id)
-                            }
-                        }
-                        .padding(.horizontal, 16)
-                    }
-                    .onChange(of: lines.count) { _, _ in
-                        if let last = lines.last { proxy.scrollTo(last.id, anchor: .bottom) }
-                    }
-                }
-                if editPath != nil {
-                    editor
-                } else {
-                    dock
-                }
-            }
-            .padding(.horizontal, 12)
-            .padding(.bottom, 8)
-        }
-        .onAppear(perform: restore)
-        .task(id: session?.token) { await listen() }
+struct RootView:View{
+    @EnvironmentObject var app:AppState
+    var body:some View{
+        TabView{
+            TerminalView().tabItem{Label("Терминал",systemImage:"terminal.fill")}
+            FilesView().tabItem{Label("Файлы",systemImage:"folder.fill")}
+            AIView().tabItem{Label("AI",systemImage:"sparkles")}
+            SettingsView().tabItem{Label("Настройки",systemImage:"gearshape.fill")}
+        }.tint(app.theme.accent)
     }
+}
 
-    private var header: some View {
-        HStack {
-            VStack(alignment: .leading, spacing: 2) {
-                Text("исходники на Mac")
-                    .font(.subheadline)
-                    .foregroundStyle(Color(red: 0.83, green: 0.74, blue: 0.78))
-                Text("Pocket Ubuntu")
-                    .font(.title3.weight(.medium))
+struct TerminalView:View{
+    @EnvironmentObject var app:AppState
+    @State private var input=""
+    @State private var editPath:String?
+    @State private var draft=""
+    @FocusState private var focused:Bool
+    var session:TerminalSession{app.sessions[app.currentIndex]}
+    var body:some View{
+        ZStack{
+            LinearGradient(colors:[app.theme.bg,app.theme.bg.opacity(0.85),Color.black.opacity(0.9)],startPoint:.topLeading,endPoint:.bottom).ignoresSafeArea()
+            VStack(spacing:8){
+                header;tabStrip;output;suggestions;extraKeys;inputBar
+            }.padding(.horizontal,10).padding(.bottom,6)
+        }
+        .onAppear{focused=true}
+        .onReceive(NotificationCenter.default.publisher(for:.pocketEdit)){note in
+            if let p=note.object as? String{editPath=p;draft=ShellEngine.readFile(p) ?? ""}
+        }
+        .sheet(isPresented:Binding(get:{editPath != nil},set:{if !$0{editPath=nil}})){
+            editor
+        }
+    }
+    private var header:some View{
+        HStack{
+            VStack(alignment:.leading,spacing:1){
+                Text("Pocket Ubuntu").font(.title3.bold()).foregroundStyle(app.theme.fg)
+                Text("локальный терминал · песочница iOS").font(.caption).foregroundStyle(app.theme.fg.opacity(0.65))
             }
             Spacer()
-            HStack(spacing: 6) {
-                Circle()
-                    .fill(session == nil ? Color.gray : Color(red: 0.91, green: 0.33, blue: 0.13))
-                    .frame(width: 7, height: 7)
-                Text(session.map { "@\($0.name)" } ?? "бот спит")
-                    .font(.system(size: 12, design: .monospaced))
-                    .lineLimit(1)
-            }
-            .padding(.horizontal, 10)
-            .padding(.vertical, 6)
-            .background(.ultraThinMaterial, in: Capsule())
-        }
-        .padding(14)
-        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 28, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 28, style: .continuous)
-                .strokeBorder(.white.opacity(0.22), lineWidth: 1)
-        )
+            if let bot=app.botSession{Label("@\(bot.name)",systemImage:"paperplane.fill").font(.caption).foregroundStyle(app.theme.accent)}
+            Button{app.runInTerminal("clear")}label:{Image(systemName:"trash")}.foregroundStyle(app.theme.fg)
+        }.padding(12).background(.ultraThinMaterial,in:RoundedRectangle(cornerRadius:20))
     }
-
-    private var dock: some View {
-        VStack(spacing: 8) {
-            HStack(spacing: 8) {
-                key("stop.fill") { if session != nil { stopBot() } }
-                Button("Запустить бота") {
-                    askingToken = false
-                    run("bot")
-                }
-                .font(.subheadline.weight(.medium))
-                .foregroundStyle(Color(red: 0.16, green: 0.04, blue: 0.03))
-                .frame(maxWidth: .infinity, minHeight: 44)
-                .background(Color(red: 0.91, green: 0.33, blue: 0.13), in: Capsule())
-            }
-            HStack(spacing: 8) {
-                Text(askingToken ? "token" : ShellEngine.prompt(shell.cwd))
-                    .font(.system(size: 13, design: .monospaced))
-                    .foregroundStyle(Color(red: 0.91, green: 0.33, blue: 0.13))
-                    .lineLimit(1)
-                TextField(askingToken ? "токен BotFather" : "команда", text: $input)
-                    .textInputAutocapitalization(.never)
-                    .autocorrectionDisabled()
-                    .font(.system(size: 16, design: .monospaced))
-                    .focused($focused)
-                    .onSubmit(submit)
-            }
-            .padding(.horizontal, 14)
-            .frame(minHeight: 48)
-            .background(.black.opacity(0.28), in: Capsule())
-        }
-        .padding(10)
-        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 28, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 28, style: .continuous)
-                .strokeBorder(.white.opacity(0.22), lineWidth: 1)
-        )
-    }
-
-    private var editor: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text(editPath ?? "")
-                .font(.system(size: 12, design: .monospaced))
-                .foregroundStyle(Color(red: 0.83, green: 0.74, blue: 0.78))
-                .lineLimit(1)
-            TextEditor(text: $draft)
-                .font(.system(size: 15, design: .monospaced))
-                .scrollContentBackground(.hidden)
-                .frame(height: 160)
-            HStack {
-                Button("Сохранить", action: saveDraft)
-                    .frame(maxWidth: .infinity, minHeight: 44)
-                    .background(Color(red: 0.91, green: 0.33, blue: 0.13), in: Capsule())
-                    .foregroundStyle(Color(red: 0.16, green: 0.04, blue: 0.03))
-                Button("Отмена") { editPath = nil }
-                    .frame(minHeight: 44)
-            }
-        }
-        .padding(12)
-        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 28, style: .continuous))
-    }
-
-    private func key(_ system: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Image(systemName: system)
-                .frame(width: 44, height: 44)
-                .background(.white.opacity(0.12), in: Circle())
-        }
-        .buttonStyle(.plain)
-    }
-
-    private func color(_ kind: LineKind) -> Color {
-        switch kind {
-        case .out: Color(red: 0.97, green: 0.95, blue: 0.92)
-        case .err: Color(red: 0.91, green: 0.33, blue: 0.13)
-        case .dim: Color(red: 0.83, green: 0.74, blue: 0.78)
-        }
-    }
-
-    private func restore() {
-        if let data = UserDefaults.standard.data(forKey: fsKey),
-           let root = try? JSONDecoder().decode(VNode.self, from: data) {
-            shell.root = root
-        }
-        focused = true
-    }
-
-    private func persist() {
-        if let data = try? JSONEncoder().encode(shell.root) {
-            UserDefaults.standard.set(data, forKey: fsKey)
-        }
-    }
-
-    private func push(_ kind: LineKind, _ text: String) {
-        lines.append(.init(kind: kind, text: text))
-        if lines.count > 220 { lines.removeFirst(lines.count - 220) }
-    }
-
-    private func submit() {
-        let raw = input
-        input = ""
-        if askingToken {
-            let token = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard !token.isEmpty else { return }
-            Task { await begin(token) }
-            return
-        }
-        run(raw)
-    }
-
-    private func run(_ raw: String) {
-        let shown = ShellEngine.prompt(shell.cwd)
-        let result = ShellEngine.exec(shell, raw)
-        shell = result.0
-        persist()
-        lines.append(.init(kind: .out, text: "\(shown) \(raw)"))
-        lines.append(contentsOf: result.1)
-        switch result.2 {
-        case .clear:
-            lines = ShellEngine.motd()
-        case .stopBot:
-            session = nil
-        case .forgetToken:
-            session = nil
-            UserDefaults.standard.removeObject(forKey: tokenKey)
-        case .edit(let path):
-            draft = ShellEngine.readFile(shell.root, path) ?? ""
-            editPath = path
-        case .askToken:
-            if let saved = UserDefaults.standard.string(forKey: tokenKey) {
-                Task { await begin(saved) }
-            } else {
-                askingToken = true
-            }
-        case nil:
-            break
-        }
-    }
-
-    private func begin(_ token: String) async {
-        askingToken = false
-        push(.dim, "Проверяю токен…")
-        switch await TelegramClient.getMe(token: token) {
-        case .failure(let message):
-            push(.err, message.message)
-            askingToken = true
-        case .success(let name):
-            UserDefaults.standard.set(token, forKey: tokenKey)
-            shell.bot = BotInfo(running: true, name: name)
-            session = Session(token: token, name: name)
-            push(.out, "@\(name) слушает. Напиши ему в Telegram.")
-            push(.dim, "Не закрывай приложение: бот жив, только пока экран открыт.")
-        }
-    }
-
-    private func stopBot() {
-        session = nil
-        shell.bot.running = false
-        push(.dim, "Бот остановлен.")
-    }
-
-    private func saveDraft() {
-        guard let path = editPath else { return }
-        let text = draft.hasSuffix("\n") ? draft : draft + "\n"
-        guard let root = ShellEngine.writeFile(shell.root, path, text) else {
-            push(.err, "Не сохранилось.")
-            return
-        }
-        shell.root = root
-        persist()
-        push(.dim, "Записал \(path)")
-        editPath = nil
-    }
-
-    private func listen() async {
-        guard let session else { return }
-        var offset = 0
-        while !Task.isCancelled {
-            switch await TelegramClient.getUpdates(token: session.token, offset: offset) {
-            case .failure(let message):
-                push(.err, message.message)
-                if message.message.localizedCaseInsensitiveContains("unauthorized") {
-                    self.session = nil
-                    shell.bot.running = false
-                    return
-                }
-                try? await Task.sleep(nanoseconds: 1_200_000_000)
-            case .success(let updates):
-                for update in updates {
-                    offset = update.updateId + 1
-                    guard !update.text.isEmpty else { continue }
-                    let script = ShellEngine.readFile(shell.root, "/home/ubuntu/bot.txt") ?? ""
-                    let answer = ShellEngine.reply(script: script, text: update.text)
-                    push(.dim, "< \(update.name): \(update.text)")
-                    switch await TelegramClient.send(token: session.token, chatId: update.chatId, text: answer) {
-                    case .success:
-                        push(.out, "> \(answer)")
-                    case .failure(let message):
-                        push(.err, message.message)
+    private var tabStrip:some View{
+        ScrollView(.horizontal,showsIndicators:false){
+            HStack(spacing:6){
+                ForEach(app.sessions){s in
+                    HStack(spacing:4){
+                        Text(s.title).font(.caption.monospaced())
+                        if app.sessions.count>1{Button{app.closeSession(s.id)}label:{Image(systemName:"xmark").font(.caption2)}}
                     }
-                    if Task.isCancelled { return }
+                    .padding(.horizontal,10).padding(.vertical,6)
+                    .background(s.id==app.selectedSession ? app.theme.accent : Color.white.opacity(0.14),in:Capsule())
+                    .foregroundStyle(s.id==app.selectedSession ? .white : app.theme.fg)
+                    .onTapGesture{app.selectedSession=s.id}
                 }
-                try? await Task.sleep(nanoseconds: 800_000_000)
+                Button{app.newSession()}label:{Image(systemName:"plus").padding(7).background(Color.white.opacity(0.14),in:Circle())}
+                    .foregroundStyle(app.theme.fg)
+            }
+        }
+    }
+    private var output:some View{
+        ScrollViewReader{proxy in
+            ScrollView{
+                LazyVStack(alignment:.leading,spacing:2){
+                    ForEach(session.lines){line in
+                        Text(line.text.isEmpty ? " " : line.text)
+                            .font(.system(size:app.fontSize,design:.monospaced))
+                            .foregroundStyle(color(line.kind))
+                            .frame(maxWidth:.infinity,alignment:.leading)
+                            .textSelection(.enabled).id(line.id)
+                    }
+                }.padding(12)
+            }
+            .background(Color.black.opacity(app.theme == .light ? 0.06 : 0.35),in:RoundedRectangle(cornerRadius:18))
+            .onChange(of:session.lines.count){_,_ in if let last=session.lines.last{proxy.scrollTo(last.id,anchor:.bottom)}}
+        }
+    }
+    private var suggestions:some View{
+        let items=input.isEmpty ? [] : ShellEngine.completions(input,session.shell)
+        return Group{if !items.isEmpty{
+            ScrollView(.horizontal,showsIndicators:false){HStack(spacing:6){
+                ForEach(items,id:\.self){item in
+                    Button(item){
+                        var parts=input.split(separator:" ",omittingEmptySubsequences:false).map(String.init)
+                        if parts.isEmpty{parts=[item]}else{parts[parts.count-1]=item}
+                        input=parts.joined(separator:" ")+(item.hasSuffix("/") ? "" : " ")
+                    }.font(.caption.monospaced()).padding(.horizontal,9).padding(.vertical,5)
+                    .background(Color.white.opacity(0.14),in:Capsule()).foregroundStyle(app.theme.fg)
+                }
+            }}
+        }}
+    }
+    private var extraKeys:some View{
+        ScrollView(.horizontal,showsIndicators:false){HStack(spacing:6){
+            key("Tab"){if let c=ShellEngine.completions(input,session.shell).first{
+                var parts=input.split(separator:" ",omittingEmptySubsequences:false).map(String.init)
+                if parts.isEmpty{parts=[c]}else{parts[parts.count-1]=c};input=parts.joined(separator:" ")}}
+            key("↑"){historyMove(-1)};key("↓"){historyMove(1)}
+            key("Ctrl-C"){input="";app.appendLine(.dim,"^C")}
+            key("Ctrl-L"){app.runInTerminal("clear")}
+            key("|"){input+=" | "};key(">"){input+=" > "};key("~"){input+="~/"}
+            key("ls"){input="ls -la"};key("help"){input="help"}
+        }}
+    }
+    private func key(_ title:String,_ action:@escaping()->Void)->some View{
+        Button(title,action:action).font(.caption.monospaced().bold())
+            .padding(.horizontal,11).padding(.vertical,7)
+            .background(Color.white.opacity(0.14),in:RoundedRectangle(cornerRadius:9)).foregroundStyle(app.theme.fg)
+    }
+    private var inputBar:some View{
+        HStack(spacing:8){
+            Text(app.askingToken ? "token" : ShellEngine.prompt(session.shell.cwd))
+                .font(.system(size:12,design:.monospaced)).foregroundStyle(app.theme.accent).lineLimit(1)
+            TextField(app.askingToken ? "токен BotFather" : "команда",text:$input)
+                .textInputAutocapitalization(.never).autocorrectionDisabled()
+                .font(.system(size:16,design:.monospaced)).foregroundStyle(app.theme.fg)
+                .focused($focused).onSubmit(submit)
+            Button(action:submit){Image(systemName:"arrow.up.circle.fill").font(.title2).foregroundStyle(app.theme.accent)}
+        }.padding(.horizontal,12).frame(minHeight:50)
+        .background(.ultraThinMaterial,in:Capsule())
+    }
+    private var editor:some View{
+        NavigationStack{
+            VStack{
+                Text(editPath ?? "").font(.caption.monospaced()).foregroundStyle(.secondary)
+                TextEditor(text:$draft).font(.system(size:15,design:.monospaced))
+            }.padding()
+            .navigationTitle("Редактор").navigationBarTitleDisplayMode(.inline)
+            .toolbar{
+                ToolbarItem(placement:.cancellationAction){Button("Отмена"){editPath=nil}}
+                ToolbarItem(placement:.confirmationAction){Button("Сохранить"){
+                    if let p=editPath{ _=ShellEngine.writeFile(p,draft);app.appendLine(.success,"Записал \(p)")}
+                    editPath=nil
+                }}
+            }
+        }
+    }
+    private func submit(){
+        let raw=input;input=""
+        if app.askingToken{
+            let token=raw.trimmingCharacters(in:.whitespacesAndNewlines)
+            if !token.isEmpty{Task{await app.beginBot(token)}};return
+        }
+        app.runInTerminal(raw)
+    }
+    private func historyMove(_ delta:Int){
+        let hist=session.shell.history;guard !hist.isEmpty else{return}
+        var idx=app.sessions[app.currentIndex].historyIndex ?? hist.count
+        idx=min(max(0,idx+delta),hist.count)
+        app.sessions[app.currentIndex].historyIndex=idx
+        input=idx<hist.count ? hist[idx] : ""
+    }
+    private func color(_ kind:LineKind)->Color{
+        switch kind{case .out:app.theme.fg;case .err:.red;case .dim:app.theme.fg.opacity(0.6);case .accent:app.theme.accent;case .success:.green}
+    }
+}
+
+struct FilesView:View{
+    @EnvironmentObject var app:AppState
+    @State private var path=ShellEngine.home
+    @State private var editPath:String?
+    @State private var draft=""
+    @State private var newName="";refresh+=1
+    @State private var showNew=false
+    @State private var refresh=0
+    var body:some View{
+        NavigationStack{
+            List{
+                if path != "/"{
+                    Button{path=(path as NSString).deletingLastPathComponent;if path.isEmpty{path="/"}}label:{Label("..",systemImage:"arrow.up.folder")}
+                }
+                ForEach(ShellEngine.list(path)){e in
+                    HStack{
+                        Image(systemName:e.isDir ? "folder.fill" : "doc.text").foregroundStyle(app.theme.accent)
+                        VStack(alignment:.leading){Text(e.name);Text(e.isDir ? "папка" : "\(e.size) байт").font(.caption).foregroundStyle(.secondary)}
+                        Spacer()
+                        if !e.isDir{ShareLink(item:ShellEngine.url(e.path)){Image(systemName:"square.and.arrow.up")}}
+                    }
+                    .contentShape(Rectangle())
+                    .onTapGesture{if e.isDir{path=e.path}else{editPath=e.path;draft=ShellEngine.readFile(e.path) ?? ""}}
+                    .swipeActions{
+                        if ShellEngine.writable(e.path){
+                            Button(role:.destructive){try? FileManager.default.removeItem(at:ShellEngine.url(e.path));refresh+=1}label:{Label("Удалить",systemImage:"trash")}
+                        }
+                    }
+                }
+            }
+            .id(refresh)
+            .navigationTitle(path).navigationBarTitleDisplayMode(.inline)
+            .toolbar{Button{showNew=true}label:{Image(systemName:"plus")}}
+            .alert("Новый файл или папка",isPresented:$showNew){
+                TextField("имя или имя/",text:$newName)
+                Button("Создать"){
+                    let target=path+"/"+newName
+                    if newName.hasSuffix("/"){try? FileManager.default.createDirectory(at:ShellEngine.url(target),withIntermediateDirectories:true)}
+                    else{_ = ShellEngine.writeFile(target,"")}
+                    newName="";refresh+=1
+                }
+                Button("Отмена",role:.cancel){}
+            }
+            .sheet(isPresented:Binding(get:{editPath != nil},set:{if !$0{editPath=nil}})){
+                NavigationStack{
+                    TextEditor(text:$draft).font(.system(size:15,design:.monospaced)).padding()
+                        .navigationTitle(editPath ?? "").navigationBarTitleDisplayMode(.inline)
+                        .toolbar{
+                            ToolbarItem(placement:.cancellationAction){Button("Отмена"){editPath=nil}}
+                            ToolbarItem(placement:.confirmationAction){Button("Сохранить"){
+                                if let p=editPath{_ = ShellEngine.writeFile(p,draft)};editPath=nil}}
+                        }
+                }
             }
         }
     }
 }
 
-private struct Session: Equatable {
-    var token: String
-    var name: String
+struct AIView:View{
+    @EnvironmentObject var app:AppState
+    @State private var input=""
+    @State private var importing=false
+    var body:some View{
+        NavigationStack{
+            VStack(spacing:8){
+                ScrollViewReader{proxy in
+                    ScrollView{
+                        LazyVStack(alignment:.leading,spacing:10){
+                            ForEach(app.aiMessages){m in
+                                HStack{
+                                    if m.role=="user"{Spacer()}
+                                    Text(m.text).textSelection(.enabled)
+                                        .padding(11)
+                                        .background(m.role=="user" ? app.theme.accent : Color.secondary.opacity(0.16),
+                                                    in:RoundedRectangle(cornerRadius:16))
+                                        .foregroundStyle(m.role=="user" ? .white : .primary)
+                                    if m.role != "user"{Spacer()}
+                                }.id(m.id)
+                            }
+                            if app.aiBusy{ProgressView("Агент выполняет задачу…")}
+                        }.padding()
+                    }
+                    .onChange(of:app.aiMessages.count){_,_ in if let last=app.aiMessages.last{proxy.scrollTo(last.id,anchor:.bottom)}}
+                }
+                if let plan=app.pendingPlan{
+                    VStack(alignment:.leading,spacing:6){
+                        Text("⚠️ Опасные команды").bold()
+                        ForEach(plan.commands,id:\.self){Text($0).font(.caption.monospaced())}
+                        HStack{
+                            Button("Выполнить",role:.destructive){app.confirmPending()}
+                            Button("Отменить"){app.pendingPlan=nil}
+                        }
+                    }.padding().background(Color.red.opacity(0.12),in:RoundedRectangle(cornerRadius:14)).padding(.horizontal)
+                }
+                if !app.tasks.isEmpty{
+                    List(app.tasks){t in
+                        VStack(alignment:.leading,spacing:4){
+                            HStack{Text(t.title).lineLimit(1);Spacer();Text(t.status).font(.caption).foregroundStyle(.secondary)}
+                            ProgressView(value:Double(t.index),total:Double(max(1,t.commands.count)))
+                            HStack{
+                                if t.status=="running"||t.status=="queued"{Button("Пауза"){app.pauseTask(t.id)}}
+                                if t.status=="paused"{Button("Продолжить"){app.resumeTask(t.id)}}
+                                if t.status != "done"&&t.status != "cancelled"{Button("Стоп",role:.destructive){app.cancelTask(t.id)}}
+                            }.font(.caption)
+                        }
+                    }.frame(maxHeight:170)
+                }
+                HStack(spacing:8){
+                    Button{importing=true}label:{Image(systemName:"paperclip")}
+                    TextField("Задача обычными словами…",text:$input,axis:.vertical)
+                        .lineLimit(1...4).textFieldStyle(.roundedBorder)
+                    Button{let t=input;input="";app.sendAI(t)}label:{Image(systemName:"arrow.up.circle.fill").font(.title2)}
+                        .disabled(input.trimmingCharacters(in:.whitespaces).isEmpty)
+                }.padding(.horizontal).padding(.bottom,6)
+            }
+            .navigationTitle("Локальный AI-агент").navigationBarTitleDisplayMode(.inline)
+            .fileImporter(isPresented:$importing,allowedContentTypes:[.text,.pdf,.image]){result in
+                if case .success(let url)=result{importFile(url)}
+            }
+        }
+    }
+    private func importFile(_ url:URL){
+        let access=url.startAccessingSecurityScopedResource();defer{if access{url.stopAccessingSecurityScopedResource()}}
+        let ext=url.pathExtension.lowercased()
+        if ext=="pdf",let doc=PDFDocument(url:url){
+            let text=(0..<min(doc.pageCount,10)).compactMap{doc.page(at:$0)?.string}.joined(separator:"\n")
+            app.sendAI("Проанализируй документ \(url.lastPathComponent): "+String(text.prefix(3000)))
+            return
+        }
+        if ["png","jpg","jpeg","heic"].contains(ext),let data=try? Data(contentsOf:url){
+            let handler=VNImageRequestHandler(data:data)
+            let req=VNRecognizeTextRequest{request,_ in
+                let text=(request.results as? [VNRecognizedTextObservation] ?? []).compactMap{$0.topCandidates(1).first?.string}.joined(separator:"\n")
+                DispatchQueue.main.async{app.sendAI("Текст со скриншота: "+String(text.prefix(3000)))}
+            }
+            req.recognitionLanguages=["ru-RU","en-US"]
+            try? handler.perform([req]);return
+        }
+        if let text=try? String(contentsOf:url,encoding:.utf8){
+            app.sendAI("Проанализируй файл \(url.lastPathComponent): "+String(text.prefix(3000)))
+        }
+    }
+}
+
+struct SettingsView:View{
+    @EnvironmentObject var app:AppState
+    @State private var apiKey=""
+    var body:some View{
+        NavigationStack{
+            Form{
+                Section("Тема"){
+                    Picker("Тема",selection:$app.theme){ForEach(AppTheme.allCases){Text($0.rawValue).tag($0)}}
+                    HStack{Text("Шрифт");Slider(value:$app.fontSize,in:11...20,step:1);Text("\(Int(app.fontSize))")}
+                }
+                Section("Локальный AI"){
+                    Text("Встроенный агент — локальный планировщик команд, не LLM уровня ChatGPT. Работает офлайн, опасные команды подтверждает.")
+                        .font(.caption).foregroundStyle(.secondary)
+                    Button("Разрешить уведомления задач"){BackgroundAgent.requestNotifications()}
+                    Button("Запланировать фоновую задачу"){BackgroundAgent.schedule();BackgroundAgent.requestNotifications()}
+                    Text("Фон iOS ограничен: BackgroundTasks может отложить работу; состояние очереди сохраняется и возобновляется.")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+                Section("Внешняя модель (необязательно)"){
+                    Toggle("Использовать внешнюю модель",isOn:$app.externalEnabled)
+                    TextField("Endpoint",text:$app.externalEndpoint).textInputAutocapitalization(.never).autocorrectionDisabled()
+                    TextField("Модель",text:$app.externalModel).textInputAutocapitalization(.never).autocorrectionDisabled()
+                    SecureField("API-ключ (Keychain)",text:$apiKey)
+                    Button("Сохранить ключ"){Keychain.set(apiKey,"external-key");apiKey=""}
+                    Text("По умолчанию выключено. При включении сообщения уходят на указанный endpoint.")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+                Section("Telegram-бот"){
+                    if let bot=app.botSession{Text("@\(bot.name) слушает, пока приложение открыто")}
+                    Button("Запустить / остановить"){app.runInTerminal(app.botSession==nil ? "bot" : "bot stop")}
+                }
+                Section("О приложении"){
+                    Text("Pocket Ubuntu 2.0").bold()
+                    Text("Linux-подобный runtime в песочнице iOS. Не ВМ, не полный Ubuntu, без системного shell. Python/git/apt — lite-поднаборы. Файлы реально хранятся в Documents.")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+            }
+            .navigationTitle("Настройки")
+            .onChange(of:app.theme){_,_ in app.save()}
+            .onChange(of:app.fontSize){_,_ in app.save()}
+            .onChange(of:app.externalEnabled){_,_ in app.save()}
+        }
+    }
 }

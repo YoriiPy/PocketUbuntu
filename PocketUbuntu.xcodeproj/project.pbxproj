@@ -11,6 +11,8 @@
 		BF0000000000000000000012 /* TerminalView.swift in Sources */ = {isa = PBXBuildFile; fileRef = FR0000000000000000000012 /* TerminalView.swift */; };
 		BF0000000000000000000013 /* ShellEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = FR0000000000000000000013 /* ShellEngine.swift */; };
 		BF0000000000000000000014 /* TelegramClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = FR0000000000000000000014 /* TelegramClient.swift */; };
+		BF0000000000000000000017 /* AIAgent.swift in Sources */ = {isa = PBXBuildFile; fileRef = FR0000000000000000000017 /* AIAgent.swift */; };
+		BF0000000000000000000018 /* AppState.swift in Sources */ = {isa = PBXBuildFile; fileRef = FR0000000000000000000018 /* AppState.swift */; };
 		BF0000000000000000000015 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = FR0000000000000000000015 /* Assets.xcassets */; };
 		BF0000000000000000000016 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = FR0000000000000000000016 /* PrivacyInfo.xcprivacy */; };
 /* End PBXBuildFile section */
@@ -21,6 +23,9 @@
 		FR0000000000000000000012 /* TerminalView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TerminalView.swift; sourceTree = "<group>"; };
 		FR0000000000000000000013 /* ShellEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShellEngine.swift; sourceTree = "<group>"; };
 		FR0000000000000000000014 /* TelegramClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TelegramClient.swift; sourceTree = "<group>"; };
+		FR0000000000000000000017 /* AIAgent.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AIAgent.swift; sourceTree = "<group>"; };
+		FR0000000000000000000018 /* AppState.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppState.swift; sourceTree = "<group>"; };
+		FR0000000000000000000019 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		FR0000000000000000000015 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		FR0000000000000000000016 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 /* End PBXFileReference section */
@@ -51,6 +56,9 @@
 				FR0000000000000000000012 /* TerminalView.swift */,
 				FR0000000000000000000013 /* ShellEngine.swift */,
 				FR0000000000000000000014 /* TelegramClient.swift */,
+				FR0000000000000000000017 /* AIAgent.swift */,
+				FR0000000000000000000018 /* AppState.swift */,
+				FR0000000000000000000019 /* Info.plist */,
 				FR0000000000000000000015 /* Assets.xcassets */,
 				FR0000000000000000000016 /* PrivacyInfo.xcprivacy */,
 			);
@@ -123,7 +131,9 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				BF0000000000000000000015 /* Assets.xcassets in Resources */,
+				BF0000000000000000000017 /* AIAgent.swift in Sources */ = {isa = PBXBuildFile; fileRef = FR0000000000000000000017 /* AIAgent.swift */; };
+		BF0000000000000000000018 /* AppState.swift in Sources */ = {isa = PBXBuildFile; fileRef = FR0000000000000000000018 /* AppState.swift */; };
+		BF0000000000000000000015 /* Assets.xcassets in Resources */,
 				BF0000000000000000000016 /* PrivacyInfo.xcprivacy in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -139,6 +149,8 @@
 				BF0000000000000000000012 /* TerminalView.swift in Sources */,
 				BF0000000000000000000013 /* ShellEngine.swift in Sources */,
 				BF0000000000000000000014 /* TelegramClient.swift in Sources */,
+				BF0000000000000000000017 /* AIAgent.swift in Sources */,
+				BF0000000000000000000018 /* AppState.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -183,9 +195,10 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = 2;
 				DEVELOPMENT_TEAM = "";
-				GENERATE_INFOPLIST_FILE = YES;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = PocketUbuntu/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = "Pocket Ubuntu";
 				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
@@ -196,7 +209,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.0;
+				MARKETING_VERSION = 2.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.pocket.ubuntu;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
@@ -212,9 +225,10 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = 2;
 				DEVELOPMENT_TEAM = "";
-				GENERATE_INFOPLIST_FILE = YES;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = PocketUbuntu/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = "Pocket Ubuntu";
 				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
@@ -225,7 +239,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.0;
+				MARKETING_VERSION = 2.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.pocket.ubuntu;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
