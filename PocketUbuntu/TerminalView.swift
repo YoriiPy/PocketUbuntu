@@ -8,6 +8,7 @@ struct RootView:View{
     var body:some View{
         TabView{
             TerminalView().tabItem{Label("Терминал",systemImage:"terminal.fill")}
+            LinuxView().tabItem{Label("Linux",systemImage:"cpu.fill")}
             FilesView().tabItem{Label("Файлы",systemImage:"folder.fill")}
             AIView().tabItem{Label("AI",systemImage:"sparkles")}
             SettingsView().tabItem{Label("Настройки",systemImage:"gearshape.fill")}

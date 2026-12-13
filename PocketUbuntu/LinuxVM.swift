@@ -1,0 +1,539 @@
+import Foundation
+import SwiftUI
+import Darwin
+
+// Настоящее ядро Linux: QEMU aarch64 (форк UTM, dual JIT/TCI из LinovaVM)
+// + Alpine Linux headless. Serial-консоль ttyAMA0 — настоящий Linux shell:
+// apk ставит настоящие ELF aarch64 внутри гостя, сеть NAT (slirp),
+// диск virtio-blk с apkovl + apk cache переживает перезапуск.
+
+enum LinuxMode: String {
+    case tci = "TCI (без JIT)"
+    case jit = "JIT"
+}
+
+@MainActor
+final class LinuxVM: ObservableObject {
+    static let shared = LinuxVM()
+
+    @Published var lines: [String] = []
+    @Published var running = false
+    @Published var booted = false
+    @Published var status = "Linux остановлен"
+    @Published var mode: LinuxMode = .tci
+    @Published var forceTCI = false
+    @Published var ramMB = 768
+    @Published var cores = 2
+
+    private var serialFD: Int32 = -1
+    private var qmpFD: Int32 = -1
+    private var hasRun = false
+    private var setupSent = false
+    private var loginSeen = false
+    private var partial = ""
+    private let ioQueue = DispatchQueue(label: "pocket.linux.io")
+
+    var enginePresent: Bool {
+        FileManager.default.fileExists(atPath: Self.frameworkPath("qemu-tci-aarch64-softmmu"))
+    }
+    var alpinePresent: Bool {
+        ["embedded-vmlinuz-virt", "embedded-initramfs-virt", "embedded-modloop-virt"].allSatisfy {
+            FileManager.default.fileExists(atPath: Self.guestBundlePath + "/" + $0)
+        }
+    }
+    var jitAvailable: Bool { Self.debuggerAttachedNow }
+
+    static var debuggerAttachedNow: Bool {
+        var mib: [Int32] = [CTL_KERN, KERN_PROC, KERN_PROC_PID, getpid()]
+        var info = kinfo_proc()
+        var size = MemoryLayout<kinfo_proc>.stride
+        return sysctl(&mib, 4, &info, &size, nil, 0) == 0
+            && (info.kp_proc.p_flag & 0x800) != 0
+    }
+
+    @_cdecl("pocket_linux_anchor")
+    private static func anchor() {}
+
+    /// В LiveContainer Bundle.main — хост; гостевой бандл ищем через dladdr.
+    static var guestBundlePath: String {
+        var info = Dl_info()
+        let fn: @convention(c) () -> Void = anchor
+        if dladdr(unsafeBitCast(fn, to: UnsafeRawPointer.self), &info) != 0,
+           let fname = info.dli_fname {
+            var url = URL(fileURLWithPath: String(cString: fname))
+            while url.pathExtension != "app" && url.path != "/" {
+                url.deleteLastPathComponent()
+            }
+            if url.pathExtension == "app" { return url.path }
+        }
+        return Bundle.main.bundlePath
+    }
+
+    private static func frameworkPath(_ name: String) -> String {
+        guestBundlePath + "/Frameworks/\(name).framework/\(name)"
+    }
+
+    private var dir: URL {
+        let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+        return docs.appendingPathComponent("PocketLinux", isDirectory: true)
+    }
+    private var socketDir: URL {
+        URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("plnx", isDirectory: true)
+    }
+
+    func log(_ s: String) {
+        lines.append(s)
+        if lines.count > 800 { lines.removeFirst(lines.count - 800) }
+    }
+
+    // MARK: - Запуск
+
+    func start() {
+        guard !running else { return }
+        guard !hasRun else {
+            status = "QEMU уже запускался в этом процессе — перезапусти приложение для нового запуска Linux"
+            log("[PocketLinux] " + status)
+            return
+        }
+        guard enginePresent else {
+            status = "Движок QEMU не встроен в эту сборку"
+            log("[PocketLinux] ОШИБКА: " + status)
+            return
+        }
+        guard alpinePresent else {
+            status = "Alpine не встроен в эту сборку"
+            log("[PocketLinux] ОШИБКА: " + status)
+            return
+        }
+        mode = (!forceTCI && jitAvailable) ? .jit : .tci
+        running = true
+        booted = false
+        setupSent = false
+        loginSeen = false
+        status = "Загрузка Linux (\(mode.rawValue))…"
+        log("[PocketLinux] Старт QEMU Alpine, режим \(mode.rawValue), RAM \(ramMB) МБ, ядер \(cores)")
+        if mode == .tci {
+            log("[PocketLinux] Без JIT интерпретатор TCI: загрузка может занять несколько минут. JIT: LiveContainer + StikDebug legacy.js")
+        }
+        let chosenMode = mode
+        let ram = ramMB
+        let cpuCount = cores
+        ioQueue.async { [weak self] in
+            self?.boot(mode: chosenMode, ramMB: ram, cores: cpuCount)
+        }
+    }
+
+    private func boot(mode: LinuxMode, ramMB: Int, cores: Int) {
+        do {
+            let paths = try prepareFiles()
+            let args = qemuArgs(paths: paths, mode: mode, ramMB: ramMB, cores: cores)
+            let fwName = mode == .jit ? "qemu-aarch64-softmmu" : "qemu-tci-aarch64-softmmu"
+            guard let handle = dlopen(Self.frameworkPath(fwName), RTLD_NOW | RTLD_LOCAL) else {
+                throw NSError(domain: "PocketLinux", code: 1,
+                              userInfo: [NSLocalizedDescriptionKey: "dlopen \(fwName): " + String(cString: dlerror())])
+            }
+            guard let i = dlsym(handle, "qemu_init"),
+                  let m = dlsym(handle, "qemu_main_loop"),
+                  let c = dlsym(handle, "qemu_cleanup") else {
+                throw NSError(domain: "PocketLinux", code: 2,
+                              userInfo: [NSLocalizedDescriptionKey: "в движке нет qemu_init/qemu_main_loop/qemu_cleanup"])
+            }
+            for sym in [i, m, c] {
+                var dinfo = Dl_info()
+                if dladdr(sym, &dinfo) == 0 || dinfo.dli_fname == nil
+                    || !String(cString: dinfo.dli_fname).contains(fwName) {
+                    throw NSError(domain: "PocketLinux", code: 4,
+                                  userInfo: [NSLocalizedDescriptionKey: "qemu символы не из \(fwName)"])
+                }
+            }
+            typealias InitFn = @convention(c) (Int32, UnsafeMutablePointer<UnsafeMutablePointer<CChar>?>?,
+                                               UnsafeMutablePointer<UnsafeMutablePointer<CChar>?>?) -> Int32
+            typealias VoidFn = @convention(c) () -> Void
+            let fnInit = unsafeBitCast(i, to: InitFn.self)
+            let fnMain = unsafeBitCast(m, to: VoidFn.self)
+            let fnCleanup = unsafeBitCast(c, to: VoidFn.self)
+
+            var cargs: [UnsafeMutablePointer<CChar>?] = args.map { strdup($0) }
+            cargs.append(nil)
+            var env: [UnsafeMutablePointer<CChar>?] = [strdup("HOME=/tmp"), nil]
+            DispatchQueue.main.async { [weak self] in self?.hasRun = true }
+            let rc = cargs.withUnsafeMutableBufferPointer { abuf in
+                env.withUnsafeMutableBufferPointer { ebuf in
+                    fnInit(Int32(args.count), abuf.baseAddress, ebuf.baseAddress)
+                }
+            }
+            if rc != 0 {
+                throw NSError(domain: "PocketLinux", code: 3,
+                              userInfo: [NSLocalizedDescriptionKey: "qemu_init rc=\(rc)"])
+            }
+            connectSerial(paths: paths)
+            connectQMP(paths: paths)
+            DispatchQueue.main.async { [weak self] in
+                self?.status = "Linux загружается…"
+                self?.log("[PocketLinux] qemu_init OK, жду ядро и login")
+            }
+            fnMain()
+            fnCleanup()
+            DispatchQueue.main.async { [weak self] in
+                self?.running = false
+                self?.booted = false
+                self?.status = "Linux остановлен. Для нового запуска перезапусти приложение"
+                self?.log("[PocketLinux] QEMU завершён")
+            }
+        } catch {
+            DispatchQueue.main.async { [weak self] in
+                self?.running = false
+                self?.status = "Ошибка: \(error.localizedDescription)"
+                self?.log("[PocketLinux] ОШИБКА: \(error.localizedDescription)")
+            }
+        }
+    }
+
+    private struct Paths {
+        var kernel: URL
+        var initrd: URL
+        var modloop: URL
+        var disk: URL
+        var serialSocket: URL
+        var qmpSocket: URL
+    }
+
+    private func prepareFiles() throws -> Paths {
+        let fm = FileManager.default
+        try fm.createDirectory(at: dir, withIntermediateDirectories: true)
+        try fm.createDirectory(at: socketDir, withIntermediateDirectories: true)
+        func seed(_ name: String) throws -> URL {
+            let dst = dir.appendingPathComponent(name)
+            let src = URL(fileURLWithPath: Self.guestBundlePath).appendingPathComponent(name)
+            let srcSize = (try? fm.attributesOfItem(atPath: src.path)[.size] as? Int) ?? 0
+            let dstSize = (try? fm.attributesOfItem(atPath: dst.path)[.size] as? Int) ?? 0
+            if dstSize != srcSize {
+                try? fm.removeItem(at: dst)
+                try fm.copyItem(at: src, to: dst)
+            }
+            return dst
+        }
+        let kernel = try seed("embedded-vmlinuz-virt")
+        let initrd = try seed("embedded-initramfs-virt")
+        let modloop = try seed("embedded-modloop-virt")
+        let disk = dir.appendingPathComponent("alpine-disk.img")
+        if !fm.fileExists(atPath: disk.path) {
+            fm.createFile(atPath: disk.path, contents: nil)
+            let fh = try FileHandle(forWritingTo: disk)
+            try fh.truncate(atOffset: 2 * 1024 * 1024 * 1024)
+            try fh.close()
+        }
+        let serial = socketDir.appendingPathComponent("s.sock")
+        let qmp = socketDir.appendingPathComponent("q.sock")
+        try? fm.removeItem(at: serial)
+        try? fm.removeItem(at: qmp)
+        return Paths(kernel: kernel, initrd: initrd, modloop: modloop,
+                     disk: disk, serialSocket: serial, qmpSocket: qmp)
+    }
+
+    private func qemuArgs(paths: Paths, mode: LinuxMode, ramMB: Int, cores: Int) -> [String] {
+        func opt(_ p: String) -> String { p.replacingOccurrences(of: ",", with: ",,") }
+        let accel = mode == .jit
+            ? "tcg,thread=single,tb-size=32,split-wx=on"
+            : "tcg,thread=multi,tb-size=32,split-wx=off"
+        let cpu = mode == .jit ? "cortex-a72" : "max,sve=off,pmu=off"
+        let bootargs = [
+            "console=ttyAMA0,115200",
+            "earlycon=pl011,0x9000000",
+            "modules=virtio_pci,virtio_blk,virtio_net,squashfs,loop,overlay,vfat",
+            "pkgs=alpine-base",
+            "quiet", "loglevel=3", "mitigations=off", "nowatchdog",
+            "skew_tick=1", "audit=0", "init_on_alloc=0", "init_on_free=0",
+            "transparent_hugepage=never", "random.trust_cpu=on",
+            "ip=dhcp",
+            "alpine_repo=https://dl-cdn.alpinelinux.org/alpine/v3.21/main",
+        ].joined(separator: " ")
+        return [
+            "qemu-system-aarch64",
+            "-machine", "virt,gic-version=3,highmem=off,secure=off,virtualization=off",
+            "-cpu", cpu,
+            "-accel", accel,
+            "-smp", "\(cores)",
+            "-m", "\(ramMB)",
+            "-kernel", paths.kernel.path,
+            "-initrd", paths.initrd.path,
+            "-append", bootargs,
+            "-object", "iothread,id=io1",
+            "-drive", "file=\(opt(paths.disk.path)),format=raw,if=none,id=disk0,cache=writeback,discard=unmap,detect-zeroes=unmap,aio=threads,werror=enospc,rerror=report",
+            "-device", "virtio-blk-pci,id=blk0,drive=disk0,iothread=io1,num-queues=1",
+            "-drive", "file=\(opt(paths.modloop.path)),format=raw,if=none,id=modloop0,readonly=on,cache=unsafe,aio=threads",
+            "-device", "virtio-blk-pci,id=blk1,drive=modloop0,iothread=io1,num-queues=1",
+            "-chardev", "socket,id=ser0,path=\(opt(paths.serialSocket.path)),server=on,wait=off",
+            "-serial", "chardev:ser0",
+            "-chardev", "socket,id=qmp0,path=\(opt(paths.qmpSocket.path)),server=on,wait=off",
+            "-mon", "chardev=qmp0,mode=control",
+            "-netdev", "user,id=net0,ipv6=off,hostname=pocketubuntu,hostfwd=tcp:127.0.0.1:2222-:22",
+            "-device", "virtio-net-pci,id=nic0,netdev=net0,mac=52:54:00:70:6f:63,romfile=",
+            "-rtc", "base=utc",
+            "-nodefaults",
+            "-no-reboot",
+            "-display", "none",
+        ]
+    }
+
+    // MARK: - Serial
+
+    private func connectUnix(_ path: String) -> Int32 {
+        for _ in 0..<100 {
+            let fd = socket(AF_UNIX, SOCK_STREAM, 0)
+            if fd < 0 { return -1 }
+            var addr = sockaddr_un()
+            addr.sun_family = sa_family_t(AF_UNIX)
+            let bytes = Array(path.utf8)
+            if bytes.count >= MemoryLayout.size(ofValue: addr.sun_path) { close(fd); return -1 }
+            withUnsafeMutableBytes(of: &addr.sun_path) { raw in
+                for (idx, b) in bytes.enumerated() { raw[idx] = b }
+            }
+            let len = socklen_t(MemoryLayout<sockaddr_un>.size)
+            let rc = withUnsafePointer(to: &addr) {
+                $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { connect(fd, $0, len) }
+            }
+            if rc == 0 { return fd }
+            close(fd)
+            usleep(200_000)
+        }
+        return -1
+    }
+
+    private func connectSerial(paths: Paths) {
+        let fd = connectUnix(paths.serialSocket.path)
+        guard fd >= 0 else {
+            DispatchQueue.main.async { [weak self] in self?.log("[PocketLinux] serial сокет не подключился") }
+            return
+        }
+        DispatchQueue.main.async { [weak self] in self?.serialFD = fd }
+        Thread.detachNewThread { [weak self] in
+            var buf = [UInt8](repeating: 0, count: 8192)
+            while true {
+                let n = read(fd, &buf, buf.count)
+                if n <= 0 { break }
+                let text = String(decoding: buf[0..<n], as: UTF8.self)
+                DispatchQueue.main.async { [weak self] in self?.ingest(text) }
+            }
+        }
+    }
+
+    private func connectQMP(paths: Paths) {
+        let fd = connectUnix(paths.qmpSocket.path)
+        guard fd >= 0 else { return }
+        DispatchQueue.main.async { [weak self] in self?.qmpFD = fd }
+        let hello = "{\"execute\":\"qmp_capabilities\"}\n"
+        _ = hello.withCString { write(fd, $0, strlen($0)) }
+        Thread.detachNewThread {
+            var buf = [UInt8](repeating: 0, count: 4096)
+            while read(fd, &buf, buf.count) > 0 { }
+        }
+    }
+
+    private func ingest(_ text: String) {
+        partial += text.replacingOccurrences(of: "\r", with: "")
+        while let idx = partial.firstIndex(of: "\n") {
+            let line = String(partial[partial.startIndex..<idx])
+            partial = String(partial[partial.index(after: idx)...])
+            if !line.isEmpty { log(line) }
+            noteGuestLine(line)
+        }
+        if partial.contains("login:") && !loginSeen {
+            loginSeen = true
+            log("[PocketLinux] login prompt, вхожу root")
+            sendRaw("root\n")
+        }
+        if loginSeen && !setupSent && partial.contains("#")
+            && !FileManager.default.fileExists(atPath: dir.appendingPathComponent("setup-done").path) {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in self?.runSetup() }
+        }
+    }
+
+    private func noteGuestLine(_ line: String) {
+        if line.contains("POCKET_SETUP_DONE") {
+            try? "done".write(to: dir.appendingPathComponent("setup-done"), atomically: true, encoding: .utf8)
+            booted = true
+            status = "Linux работает (\(mode.rawValue)). apk, git, python3 внутри гостя"
+            log("[PocketLinux] Установка готова. Команды ниже — настоящий Linux")
+        } else if line.contains("Welcome to Alpine") || line.contains("localhost login") {
+            status = "Ядро загрузилось, вход в систему…"
+        }
+    }
+
+    /// Первая установка после login: диск, apk cache, пакеты, пользователь.
+    func runSetup() {
+        guard running, !setupSent else { return }
+        setupSent = true
+        status = "Первая установка Alpine (apk, диск)…"
+        for line in Self.setupLines {
+            sendRaw(line + "\n")
+            usleep(120_000)
+        }
+    }
+
+    static let setupLines: [String] = [
+        "mount -o remount,size=85% / 2>/dev/null; true",
+        "CH=v3.21; grep -q community /etc/apk/repositories || echo https://dl-cdn.alpinelinux.org/alpine/$CH/community >> /etc/apk/repositories",
+        "apk update",
+        "mkdir -p /media/modloop && mount -t squashfs -o ro /dev/vdb /media/modloop 2>/dev/null; ln -sfn /media/modloop/modules /lib/modules; true",
+        "apk add dosfstools e2fsprogs util-linux",
+        "if [ ! -b /dev/vda1 ]; then echo -e 'o\\nn\\np\\n1\\n\\n\\nw' | fdisk /dev/vda; mdev -s; fi; blkid /dev/vda1 | grep -qi vfat || mkfs.vfat -n ALPINE /dev/vda1",
+        "sync; mdev -s; sleep 1; mkdir -p /media/vda1; mount /dev/vda1 /media/vda1 || { sleep 2; mdev -s; mount /dev/vda1 /media/vda1; }",
+        "mountpoint -q /media/vda1 && setup-apkcache /media/vda1/cache",
+        "apk add git python3 py3-pip openssh curl wget bash nano htop",
+        "adduser -D -s /bin/bash ubuntu 2>/dev/null; echo 'ubuntu:ubuntu' | chpasswd; echo 'root:root' | chpasswd",
+        "apk add doas && echo 'permit persist :wheel' > /etc/doas.conf; addgroup ubuntu wheel",
+        "rc-update add sshd default; rc-service sshd start",
+        "grep -q '^ttyAMA0' /etc/inittab || echo 'ttyAMA0::respawn:/bin/login -f root' >> /etc/inittab",
+        "mkdir -p /etc/local.d && printf '#!/bin/sh\\nmkdir -p /media/modloop\\nmount -t squashfs -o ro /dev/vdb /media/modloop 2>/dev/null\\nln -sfn /media/modloop/modules /lib/modules\\n' > /etc/local.d/pocket.start && chmod +x /etc/local.d/pocket.start && rc-update add local default",
+        "lbu include /root; lbu include /home/ubuntu",
+        "mountpoint -q /media/vda1 && LBU_BACKUPDIR=/media/vda1 lbu commit -d",
+        "echo POCKET_SETUP_DONE; uname -a; cat /etc/alpine-release; ip addr show eth0 | grep inet",
+    ]
+
+    // MARK: - Ввод / остановка
+
+    func send(_ command: String) {
+        log("$ " + command)
+        sendRaw(command + "\n")
+    }
+
+    func sendCtrlC() { sendRaw("\u{03}") }
+
+    private func sendRaw(_ s: String) {
+        let fd = serialFD
+        guard fd >= 0 else {
+            log("[PocketLinux] serial ещё не подключён")
+            return
+        }
+        ioQueue.async {
+            let bytes = Array(s.utf8)
+            bytes.withUnsafeBufferPointer { buf in
+                var sent = 0
+                while sent < bytes.count {
+                    let n = write(fd, buf.baseAddress!.advanced(by: sent), bytes.count - sent)
+                    if n <= 0 { break }
+                    sent += n
+                }
+            }
+        }
+    }
+
+    func stop() {
+        let fd = qmpFD
+        guard fd >= 0 else { return }
+        status = "Останавливаю Linux…"
+        sendRaw("sync; poweroff\n")
+        ioQueue.asyncAfter(deadline: .now() + 8) {
+            let cmd = "{\"execute\":\"quit\"}\n"
+            _ = cmd.withCString { write(fd, $0, strlen($0)) }
+        }
+    }
+
+    func resetDisk() {
+        guard !running else {
+            log("[PocketLinux] Сначала останови Linux")
+            return
+        }
+        try? FileManager.default.removeItem(at: dir.appendingPathComponent("alpine-disk.img"))
+        log("[PocketLinux] Диск Linux удалён, следующая загрузка — чистая установка")
+    }
+}
+
+struct LinuxView: View {
+    @EnvironmentObject var app: AppState
+    @ObservedObject var vm = LinuxVM.shared
+    @State private var input = ""
+    @FocusState private var focused: Bool
+
+    var body: some View {
+        ZStack {
+            LinearGradient(colors: [app.theme.bg, Color.black.opacity(0.92)],
+                           startPoint: .topLeading, endPoint: .bottom).ignoresSafeArea()
+            VStack(spacing: 8) {
+                header
+                output
+                controls
+                inputBar
+            }.padding(.horizontal, 10).padding(.bottom, 6)
+        }
+    }
+
+    private var header: some View {
+        HStack {
+            VStack(alignment: .leading, spacing: 1) {
+                Text("Linux · Alpine aarch64").font(.title3.bold()).foregroundStyle(app.theme.fg)
+                Text(vm.status).font(.caption).foregroundStyle(app.theme.fg.opacity(0.7))
+                Text("QEMU dual: TCI без JIT · JIT через StikDebug legacy.js · NAT · SSH 127.0.0.1:2222")
+                    .font(.caption2).foregroundStyle(app.theme.fg.opacity(0.55))
+            }
+            Spacer()
+            Circle().fill(vm.booted ? Color.green : (vm.running ? Color.orange : Color.gray))
+                .frame(width: 12, height: 12)
+        }.padding(12).background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 20))
+    }
+
+    private var output: some View {
+        ScrollViewReader { proxy in
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 2) {
+                    ForEach(Array(vm.lines.enumerated()), id: \.offset) { idx, line in
+                        Text(line.isEmpty ? " " : line)
+                            .font(.system(size: app.fontSize - 1, design: .monospaced))
+                            .foregroundStyle(.white)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .textSelection(.enabled).id(idx)
+                    }
+                }.padding(12)
+            }
+            .background(Color.black.opacity(0.55), in: RoundedRectangle(cornerRadius: 18))
+            .onChange(of: vm.lines.count) { _, _ in
+                if !vm.lines.isEmpty { proxy.scrollTo(vm.lines.count - 1, anchor: .bottom) }
+            }
+        }
+    }
+
+    private var controls: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 6) {
+                if !vm.running {
+                    Button("▶ Запустить Linux") { vm.start() }
+                    Toggle("Без JIT", isOn: $vm.forceTCI).labelsHidden()
+                    Text("Без JIT").font(.caption).foregroundStyle(app.theme.fg)
+                    Stepper("RAM \(vm.ramMB)", value: $vm.ramMB, in: 512...1536, step: 256)
+                        .font(.caption).foregroundStyle(app.theme.fg).frame(width: 170)
+                    Stepper("Ядер \(vm.cores)", value: $vm.cores, in: 1...4)
+                        .font(.caption).foregroundStyle(app.theme.fg).frame(width: 130)
+                    Button("Сбросить диск") { vm.resetDisk() }
+                } else {
+                    Button("Первая установка") { vm.runSetup() }
+                    Button("Ctrl-C") { vm.sendCtrlC() }
+                    Button("uname -a") { vm.send("uname -a; cat /etc/alpine-release") }
+                    Button("apk update") { vm.send("apk update") }
+                    Button("Остановить") { vm.stop() }
+                }
+            }.font(.caption.monospaced().bold())
+        }
+    }
+
+    private var inputBar: some View {
+        HStack(spacing: 8) {
+            Text("linux$").font(.caption.monospaced().bold()).foregroundStyle(app.theme.accent)
+            TextField(vm.running ? "команда настоящего Linux" : "сначала запусти Linux", text: $input)
+                .font(.system(size: app.fontSize, design: .monospaced))
+                .foregroundStyle(app.theme.fg)
+                .autocorrectionDisabled()
+                .textInputAutocapitalization(.never)
+                .focused($focused)
+                .onSubmit { submit() }
+            Button("↵") { submit() }.foregroundStyle(app.theme.accent)
+        }.padding(12).background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 16))
+    }
+
+    private func submit() {
+        let cmd = input.trimmingCharacters(in: .whitespaces)
+        input = ""
+        if !cmd.isEmpty { vm.send(cmd) }
+        focused = true
+    }
+}

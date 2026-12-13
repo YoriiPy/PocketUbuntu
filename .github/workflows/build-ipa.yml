@@ -14,8 +14,8 @@ concurrency:
 
 jobs:
   build:
-    runs-on: macos-26
-    timeout-minutes: 60
+    runs-on: macos-15
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
 
@@ -25,6 +25,51 @@ jobs:
           if [ -z "$LATEST" ]; then echo "::error::No Xcode found"; exit 1; fi
           sudo xcode-select -s "$LATEST/Contents/Developer"
           xcodebuild -version
+
+      - name: Cache QEMU engine (dual JIT+TCI from LinovaVM)
+        id: cache-engine
+        uses: actions/cache/restore@v4
+        with:
+          path: Frameworks
+          key: pocket-engine-${{ hashFiles('scripts/build-engine.sh') }}
+
+      - name: Install engine build tools
+        if: steps.cache-engine.outputs.cache-hit != 'true'
+        run: |
+          echo "/opt/homebrew/opt/bison/bin:/opt/homebrew/opt/gettext/bin:/opt/homebrew/opt/glib-utils/bin" >> "$GITHUB_PATH"
+          brew install bison pkg-config gettext glib-utils nasm make meson cmake
+          brew install llvm
+          python3 -m pip install --break-system-packages six pyparsing setuptools pyyaml distlib mako || python3 -m pip install six pyparsing setuptools pyyaml distlib mako
+
+      - name: Build QEMU dual engine
+        id: build-engine
+        if: steps.cache-engine.outputs.cache-hit != 'true'
+        run: |
+          set -o pipefail
+          bash scripts/build-engine.sh 2>&1 | tee engine-build.log || {
+            grep -iE 'error|failed|not found|PATCH FAILED' engine-build.log | tail -10 | while IFS= read -r line; do
+              esc=$(printf '%s' "$line" | sed 's/%/%25/g; s/\r/%0D/g' | cut -c1-400)
+              echo "::error::engine: $esc"
+            done
+            exit 1
+          }
+
+      - name: Verify dual engine
+        run: |
+          ls Frameworks
+          test -f Frameworks/qemu-aarch64-softmmu.framework/qemu-aarch64-softmmu
+          test -f Frameworks/qemu-tci-aarch64-softmmu.framework/qemu-tci-aarch64-softmmu
+          otool -L Frameworks/qemu-aarch64-softmmu.framework/qemu-aarch64-softmmu
+
+      - name: Save engine cache
+        if: steps.cache-engine.outputs.cache-hit != 'true' && steps.build-engine.outcome == 'success'
+        uses: actions/cache/save@v4
+        with:
+          path: Frameworks
+          key: pocket-engine-${{ hashFiles('scripts/build-engine.sh') }}
+
+      - name: Fetch embedded Alpine trio
+        run: bash scripts/fetch-embedded-alpine.sh
 
       - name: Fetch CPython 3.13 (BeeWare Python-Apple-support)
         run: |
@@ -69,7 +114,24 @@ jobs:
           test -d "$APP" || { echo "::error::PocketUbuntu.app not produced"; find build -maxdepth 4; exit 1; }
           /usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$APP/Info.plist"
           /usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP/Info.plist"
+          mkdir -p "$APP/Frameworks"
+          cp -R Frameworks/*.framework "$APP/Frameworks/"
+          cp EmbeddedAlpine/embedded-vmlinuz-virt EmbeddedAlpine/embedded-initramfs-virt EmbeddedAlpine/embedded-modloop-virt EmbeddedAlpine/embedded-alpine-manifest.json "$APP/"
+          test -f "$APP/Frameworks/qemu-aarch64-softmmu.framework/qemu-aarch64-softmmu"
+          test -f "$APP/Frameworks/qemu-tci-aarch64-softmmu.framework/qemu-tci-aarch64-softmmu"
+          test -f "$APP/embedded-vmlinuz-virt"
+          for fw in Frameworks/*.framework; do
+            name=$(basename "$fw" .framework)
+            install_name_tool -add_rpath "@loader_path/.." "$APP/Frameworks/$name.framework/$name" 2>/dev/null || true
+          done
+          find "$APP" -type f ! -path "$APP/PocketUbuntu" | while read -r f; do
+            if file "$f" | grep -q "Mach-O"; then codesign --force --sign - "$f" 2>/dev/null || true; fi
+          done
+          for fw in "$APP"/Frameworks/*.framework; do codesign --force --sign - "$fw"; done
+          codesign --force --sign - --entitlements PocketUbuntu/PocketUbuntu.entitlements "$APP"
+          codesign --verify --deep "$APP"
           ls "$APP/Frameworks" || true
+          du -h "$APP"/embedded-*
           test -d "$APP/Frameworks/Python.framework" || echo "::warning::Python.framework не встроен"
           test -f "$APP/python-stdlib/encodings/__init__.py" || echo "::warning::python-stdlib не в бандле"
           mkdir -p Payload
