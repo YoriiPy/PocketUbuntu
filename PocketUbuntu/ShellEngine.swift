@@ -7,7 +7,7 @@ enum ShellAction: Equatable { case askToken, stopBot, forgetToken, edit(String),
 struct BotInfo: Equatable, Codable { var running = false; var name = "" }
 struct ShellState: Equatable, Codable {
     var cwd = ShellEngine.home; var history: [String] = []
-    var env: [String:String] = ["HOME":ShellEngine.home,"USER":"ubuntu","SHELL":"/bin/pocketsh","TERM":"xterm-256color","LANG":"ru_RU.UTF-8","PATH":"/usr/local/bin:/usr/bin:/bin"]
+    var env: [String:String] = ["HOME":ShellEngine.home,"USER":"ubuntu","SHELL":"/bin/pocketsh","TERM":"xterm-256color","LANG":"ru_RU.UTF-8","PATH":"/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin","PWD":"/home/ubuntu","OLDPWD":"/home/ubuntu","HOSTNAME":"pocket","PS1":"ubuntu@pocket:~$ ","UBUNTU_MODE":"1"]
     var aliases: [String:String] = ["ll":"ls -la","la":"ls -a"]
     var packages: [String] = ["coreutils","grep","findutils","python3","git","sqlite3","curl","wget","openssh-client"]
     var bot = BotInfo(); var lastExit = 0
@@ -17,7 +17,7 @@ struct FSEntry: Identifiable, Equatable { var id:String{path}; var name:String; 
 
 enum ShellEngine {
     static let home = "/home/ubuntu"
-    static let commands = ["help","ls","cd","pwd","mkdir","rmdir","rm","cp","mv","cat","echo","printf","grep","find","chmod","touch","head","tail","wc","sort","uniq","tree","du","df","stat","file","basename","dirname","which","env","export","alias","history","clear","date","whoami","uname","hostname","ps","top","free","uptime","python","python3","pip","pip3","git","apt","apt-get","apk","nano","edit","sed","awk","cut","tr","rev","base64","sha256sum","md5sum","seq","test","source","bot","ai","sqlite3","curl","wget","ping","nslookup","host","dig","nc","netstat","ifconfig","ip","ssh","scp","unzip","tar","zip","gzip","gunzip","jq","linux","man","exit","sudo","dpkg","systemctl","service","snap","ufw","adduser","usermod","lsb_release","hostnamectl","journalctl","ubuntu","bash","sh"]
+    static let commands = ["help","ls","cd","pwd","mkdir","rmdir","rm","cp","mv","cat","echo","printf","grep","find","chmod","touch","head","tail","wc","sort","uniq","tree","du","df","stat","file","basename","dirname","which","env","export","alias","history","clear","date","whoami","uname","hostname","ps","top","free","uptime","python","python3","pip","pip3","git","apt","apt-get","apk","nano","edit","sed","awk","cut","tr","rev","base64","sha256sum","md5sum","seq","test","source","bot","ai","sqlite3","curl","wget","ping","nslookup","host","dig","nc","netstat","ifconfig","ip","ssh","scp","unzip","tar","zip","gzip","gunzip","jq","linux","man","exit","sudo","dpkg","systemctl","service","snap","ufw","adduser","usermod","lsb_release","hostnamectl","journalctl","ubuntu","bash","sh","true","false","id","groups","command","type","printenv","cd"]
     static let fm=FileManager.default
     static var rootURL: URL { FileManager.default.urls(for:.documentDirectory,in:.userDomainMask).first!.appendingPathComponent("PocketUbuntuRoot",isDirectory:true) }
     static func url(_ virtual:String)->URL { var u=rootURL; for p in virtual.split(separator:"/"){u.appendPathComponent(String(p))}; return u }
@@ -156,9 +156,9 @@ enum ShellEngine {
         case "export": var n=s; for a in args{let p=a.split(separator:"=",maxSplits:1).map(String.init);if p.count==2{n.env[p[0]]=p[1]}};return ok(n,[])
         case "alias": if args.isEmpty{return ok(s,s.aliases.sorted{$0.key<$1.key}.map{"alias \($0.key)='\($0.value)'"})};var n=s;for a in args{let p=a.split(separator:"=",maxSplits:1).map(String.init);if p.count==2{n.aliases[p[0]]=p[1]}};return ok(n,[])
         case "history": return ok(s,s.history.enumerated().map{"  \($0.offset+1)  \($0.element)"})
-        case "echo": let nl=args.first=="-n"; if nl{args.removeFirst()}; return ok(s,[args.joined(separator:" ")])
+        case "echo": var a=args; let nl=a.first=="-n" || a.first=="-ne" || a.first=="-en"; let esc=a.first?.contains("e")==true && a.first?.hasPrefix("-")==true; if nl || esc{a.removeFirst()}; var t=a.joined(separator:" "); if esc{t=t.replacingOccurrences(of:"\\n",with:"\n").replacingOccurrences(of:"\\t",with:"\t")}; return ok(s,t.components(separatedBy:"\n"))
         case "printf": return ok(s,[(args.first ?? "").replacingOccurrences(of:"\\n",with:"\n")])
-        case "cd": let p=path(args.first ?? home); guard isDir(p) else{return err(s,"cd: нет каталога \(p)")}; var n=s;n.cwd=p;return ok(n,[])
+        case "cd": let dest=args.first=="-" ? (s.env["OLDPWD"] ?? home) : (args.first ?? home); let p=path(dest); guard exists(p) else{return err(s,"bash: cd: \(dest): No such file or directory")}; guard isDir(p) else{return err(s,"bash: cd: \(dest): Not a directory")}; var n=s;n.env["OLDPWD"]=s.cwd;n.cwd=p;n.env["PWD"]=p;return args.first=="-" ? ok(n,[p]) : ok(n,[])
         case "ls":
             let flags=args.filter{$0.hasPrefix("-")}.joined(); let targets=args.filter{!$0.hasPrefix("-")}
             let p=path(targets.first); guard exists(p) else{return err(s,"ls: нет \(p)")}
@@ -267,7 +267,12 @@ enum ShellEngine {
         case "linux": return linuxInfo(s,args)
         case "ai": return ok(s,["Открой вкладку AI: агент выполняет команды с подтверждением опасных."],.accent)
         case "bot": return bot(s,args.first ?? "start")
-        default: return err(s,"\(cmd): команда не найдена. help",127)
+        case "true": return ok(s,[])
+        case "false": return err(s,"",1)
+        case "id": return ok(s,["uid=1000(ubuntu) gid=1000(ubuntu) groups=1000(ubuntu),27(sudo)"])
+        case "groups": return ok(s,["ubuntu sudo"])
+        case "command","type": guard let a=args.last else{return err(s,"\(cmd): нужна команда")}; return commands.contains(a) ? ok(s,["\(a) is /usr/bin/\(a)"]) : err(s,"bash: \(cmd): \(a): not found",1)
+        default: return err(s,"bash: \(cmd): command not found",127)
         }
     }
     static func sizeOf(_ p:String)->Int64{ if !isDir(p){return (try? FileManager.default.attributesOfItem(atPath:url(p).path)[.size] as? NSNumber)?.int64Value ?? 0}; return list(p).reduce(0){$0+sizeOf($1.path)} }
