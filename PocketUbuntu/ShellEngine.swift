@@ -17,7 +17,7 @@ struct FSEntry: Identifiable, Equatable { var id:String{path}; var name:String; 
 
 enum ShellEngine {
     static let home = "/home/ubuntu"
-    static let commands = ["help","ls","cd","pwd","mkdir","rmdir","rm","cp","mv","cat","echo","printf","grep","find","chmod","touch","head","tail","wc","sort","uniq","tree","du","df","stat","file","basename","dirname","which","env","export","alias","history","clear","date","whoami","uname","hostname","ps","top","free","uptime","python","python3","pip","pip3","git","apt","apt-get","apk","nano","edit","sed","awk","cut","tr","rev","base64","sha256sum","md5sum","seq","test","source","bot","ai","sqlite3","curl","wget","ping","nslookup","host","dig","nc","netstat","ifconfig","ip","ssh","scp","unzip","tar","zip","gzip","gunzip","jq","linux","man","exit","sudo","dpkg","systemctl","service","snap","ufw","adduser","usermod","lsb_release","hostnamectl","journalctl","ubuntu","bash","sh","true","false","id","groups","command","type","printenv","cd"]
+    static let commands = ["help","ls","cd","pwd","mkdir","rmdir","rm","cp","mv","cat","echo","printf","grep","find","chmod","touch","head","tail","wc","sort","uniq","tree","du","df","stat","file","basename","dirname","which","env","export","alias","history","clear","date","whoami","uname","hostname","ps","top","free","uptime","python","python3","pip","pip3","git","apt","apt-get","apk","nano","edit","sed","awk","cut","tr","rev","base64","sha256sum","md5sum","seq","test","source","bot","ai","sqlite3","curl","wget","ping","nslookup","host","dig","nc","netstat","ifconfig","ip","ssh","scp","unzip","tar","zip","gzip","gunzip","jq","linux","man","exit","sudo","dpkg","systemctl","service","snap","ufw","adduser","usermod","lsb_release","hostnamectl","journalctl","ubuntu","bash","sh","true","false","id","groups","command","type","printenv","cd","vim"]
     static let fm=FileManager.default
     static var rootURL: URL { FileManager.default.urls(for:.documentDirectory,in:.userDomainMask).first!.appendingPathComponent("PocketUbuntuRoot",isDirectory:true) }
     static func url(_ virtual:String)->URL { var u=rootURL; for p in virtual.split(separator:"/"){u.appendPathComponent(String(p))}; return u }
@@ -267,6 +267,8 @@ enum ShellEngine {
         case "linux": return linuxInfo(s,args)
         case "ai": return ok(s,["Открой вкладку AI: агент выполняет команды с подтверждением опасных."],.accent)
         case "bot": return bot(s,args.first ?? "start")
+        case "vim": return dispatch(s,"nano "+args.joined(separator:" "),input)
+        case "node","npm","tmux","screen","traceroute","ss","socat","nmap","tcpdump","iperf3","rsync","ftp","telnet","netplan","fail2ban-client","crontab": return ok(s,["\(cmd): установлен в госте Linux (вкладка Linux), в песочнице iOS недоступен"])
         case "true": return ok(s,[])
         case "false": return err(s,"",1)
         case "id": return ok(s,["uid=1000(ubuntu) gid=1000(ubuntu) groups=1000(ubuntu),27(sudo)"])

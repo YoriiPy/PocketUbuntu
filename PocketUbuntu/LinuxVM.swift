@@ -381,7 +381,7 @@ final class LinuxVM: ObservableObject {
         "if [ ! -b /dev/vda1 ]; then echo -e 'o\\nn\\np\\n1\\n\\n\\nw' | fdisk /dev/vda; mdev -s; fi; blkid /dev/vda1 | grep -qi vfat || mkfs.vfat -n ALPINE /dev/vda1",
         "sync; mdev -s; sleep 1; mkdir -p /media/vda1; mount /dev/vda1 /media/vda1 || { sleep 2; mdev -s; mount /dev/vda1 /media/vda1; }",
         "mountpoint -q /media/vda1 && setup-apkcache /media/vda1/cache && touch /media/vda1/cache/.boot_repository",
-        "apk add git python3 py3-pip openssh curl wget bash nano htop ca-certificates",
+        "apk add git python3 py3-pip openssh curl wget bash nano vim htop ca-certificates build-base nodejs npm unzip zip jq tree tmux screen doas iputils traceroute bind-tools net-tools iproute2 netcat-openbsd socat nmap tcpdump iperf3 rsync lftp busybox-extras cronie logrotate rsyslog fail2ban iptables nftables shadow coreutils findutils grep sed gawk tar gzip xz openssl sqlite file less procps util-linux e2fsprogs dosfstools || apk add git python3 curl bash",
         "apk cache sync",
         "adduser -D -s /bin/bash ubuntu 2>/dev/null; echo 'ubuntu:ubuntu' | chpasswd; echo 'root:root' | chpasswd",
         "apk add doas && echo 'permit persist :wheel' > /etc/doas.conf; addgroup ubuntu wheel",
