@@ -18,7 +18,7 @@ enum ShellAction: Equatable {
     case clear
 }
 
-struct VNode: Codable {
+struct VNode: Codable, Equatable {
     var dir: [String: VNode]?
     var text: String?
 

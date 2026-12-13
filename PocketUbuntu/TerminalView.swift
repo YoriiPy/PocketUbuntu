@@ -226,7 +226,7 @@ struct TerminalView: View {
         push(.dim, "Проверяю токен…")
         switch await TelegramClient.getMe(token: token) {
         case .failure(let message):
-            push(.err, message)
+            push(.err, message.message)
             askingToken = true
         case .success(let name):
             UserDefaults.standard.set(token, forKey: tokenKey)
@@ -262,8 +262,8 @@ struct TerminalView: View {
         while !Task.isCancelled {
             switch await TelegramClient.getUpdates(token: session.token, offset: offset) {
             case .failure(let message):
-                push(.err, message)
-                if message.localizedCaseInsensitiveContains("unauthorized") {
+                push(.err, message.message)
+                if message.message.localizedCaseInsensitiveContains("unauthorized") {
                     self.session = nil
                     shell.bot.running = false
                     return
@@ -280,7 +280,7 @@ struct TerminalView: View {
                     case .success:
                         push(.out, "> \(answer)")
                     case .failure(let message):
-                        push(.err, message)
+                        push(.err, message.message)
                     }
                     if Task.isCancelled { return }
                 }

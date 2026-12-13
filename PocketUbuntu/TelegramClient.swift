@@ -7,8 +7,14 @@ struct TgUpdate {
     var name: String
 }
 
+struct TgError: Error, Equatable, ExpressibleByStringLiteral {
+    var message: String
+    init(_ message: String) { self.message = message }
+    init(stringLiteral value: String) { self.message = value }
+}
+
 enum TelegramClient {
-    static func getMe(token: String) async -> Result<String, String> {
+    static func getMe(token: String) async -> Result<String, TgError> {
         let data = await call(token: token, method: "getMe", body: [:])
         switch data {
         case .failure(let message):
@@ -16,11 +22,12 @@ enum TelegramClient {
         case .success(let json):
             let user = json["result"] as? [String: Any]
             let name = user?["username"] as? String ?? ""
-            return name.isEmpty ? .failure("У бота нет имени.") : .success(name)
+            if name.isEmpty { return .failure("У бота нет имени.") }
+            return .success(name)
         }
     }
 
-    static func getUpdates(token: String, offset: Int) async -> Result<[TgUpdate], String> {
+    static func getUpdates(token: String, offset: Int) async -> Result<[TgUpdate], TgError> {
         let data = await call(token: token, method: "getUpdates", body: [
             "offset": offset,
             "timeout": 0,
@@ -32,7 +39,7 @@ enum TelegramClient {
             return .failure(message)
         case .success(let json):
             let list = json["result"] as? [[String: Any]] ?? []
-            let updates: [TgUpdate] = list.compactMap { item in
+            let updates: [TgUpdate] = list.compactMap { item -> TgUpdate? in
                 guard let id = item["update_id"] as? Int,
                       let message = item["message"] as? [String: Any],
                       let chat = message["chat"] as? [String: Any],
@@ -49,7 +56,7 @@ enum TelegramClient {
         }
     }
 
-    static func send(token: String, chatId: Int, text: String) async -> Result<Void, String> {
+    static func send(token: String, chatId: Int, text: String) async -> Result<Void, TgError> {
         let data = await call(token: token, method: "sendMessage", body: [
             "chat_id": chatId,
             "text": String(text.prefix(3500)),
@@ -62,7 +69,7 @@ enum TelegramClient {
         }
     }
 
-    private static func call(token: String, method: String, body: [String: Any]) async -> Result<[String: Any], String> {
+    private static func call(token: String, method: String, body: [String: Any]) async -> Result<[String: Any], TgError> {
         guard token.range(of: #"^\d{6,12}:[A-Za-z0-9_-]{30,}$"#, options: .regularExpression) != nil else {
             return .failure("Токен не похож на токен BotFather.")
         }
@@ -78,7 +85,7 @@ enum TelegramClient {
             let (data, _) = try await URLSession.shared.data(for: request)
             let json = try JSONSerialization.jsonObject(with: data) as? [String: Any] ?? [:]
             if json["ok"] as? Bool == true { return .success(json) }
-            return .failure(json["description"] as? String ?? "Telegram отказал.")
+            return .failure(TgError(json["description"] as? String ?? "Telegram отказал."))
         } catch {
             return .failure("Сеть до Telegram не открылась.")
         }
