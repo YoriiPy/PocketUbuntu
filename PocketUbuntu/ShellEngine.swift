@@ -32,15 +32,15 @@ enum ShellEngine {
     static func motd()->[TermLine]{ensureSeed();return [.init(kind:.accent,text:"Pocket Ubuntu 2.0 — локальный терминал + AI"),.init(kind:.dim,text:"Реальные файлы песочницы iOS. Не ВМ и не полный Ubuntu."),.init(kind:.out,text:"help · ls · python projects/hello.py · ai"),.init(kind:.out,text:"")]}
     static func prompt(_ cwd:String)->String{"ubuntu@pocket:\(cwd==home ? "~" : cwd.replacingOccurrences(of:home,with:"~"))$"}
     static func resolve(_ cwd:String,_ raw:String)->String{
-        var r=raw; if r=="~"||r.hasPrefix("~/"){r=home+String(r.dropFirst())}
+        var r=raw; if r=="~" || r.hasPrefix("~/"){r=home+String(r.dropFirst())}
         let abs=r.hasPrefix("/") ? r : cwd+"/"+r; var parts:[String]=[]
-        for b in abs.split(separator:"/"){if b=="."||b.isEmpty{continue}; if b==".."{if !parts.isEmpty{parts.removeLast()}}else{parts.append(String(b))}}
+        for b in abs.split(separator:"/"){if b=="." || b.isEmpty{continue}; if b==".."{if !parts.isEmpty{parts.removeLast()}}else{parts.append(String(b))}}
         return "/"+parts.joined(separator:"/")
     }
     static func exists(_ p:String)->Bool{FileManager.default.fileExists(atPath:url(p).path)}
-    static func isDir(_ p:String)->Bool{var d:ObjCBool=false;return FileManager.default.fileExists(atPath:url(p).path,isDirectory:&d)&&d.boolValue}
+    static func isDir(_ p:String)->Bool{var d:ObjCBool=false;return FileManager.default.fileExists(atPath:url(p).path,isDirectory:&d) && d.boolValue}
     static func readFile(_ p:String)->String?{try? String(contentsOf:url(p),encoding:.utf8)}
-    static func writable(_ p:String)->Bool{p.hasPrefix("/home/ubuntu")||p.hasPrefix("/tmp")}
+    static func writable(_ p:String)->Bool{p.hasPrefix("/home/ubuntu") || p.hasPrefix("/tmp")}
     @discardableResult static func writeFile(_ p:String,_ s:String)->Bool{
         guard writable(p) else{return false}; ensureSeed()
         try? FileManager.default.createDirectory(at:url(p).deletingLastPathComponent(),withIntermediateDirectories:true)
@@ -54,17 +54,17 @@ enum ShellEngine {
     }
     static func reply(script:String,text:String)->String{
         var echo=false;var exact:[String:String]=[:]
-        for raw in script.split(whereSeparator:\.isNewline){let l=raw.trimmingCharacters(in:.whitespaces);if l.isEmpty||l.hasPrefix("#"){continue};if l=="echo"{echo=true;continue};if let i=l.firstIndex(of:" "){exact[String(l[..<i])]=String(l[l.index(after:i)...])}}
+        for raw in script.split(whereSeparator:\.isNewline){let l=raw.trimmingCharacters(in:.whitespaces);if l.isEmpty || l.hasPrefix("#"){continue};if l=="echo"{echo=true;continue};if let i=l.firstIndex(of:" "){exact[String(l[..<i])]=String(l[l.index(after:i)...])}}
         let k=text.trimmingCharacters(in:.whitespacesAndNewlines); if let v=exact[k]{return String(v.prefix(3500))}; return echo ? String(text.prefix(3500)) : "Не понял. /help"
     }
-    static func isDangerous(_ command:String)->Bool{let c=command.lowercased();return c.contains("rm -rf")||c.contains("rm -r")||c.hasPrefix("rm ")||c.contains("chmod 777")||c.contains("mkfs")||c.contains("dd if=")}
+    static func isDangerous(_ command:String)->Bool{let c=command.lowercased();return c.contains("rm -rf") || c.contains("rm -r") || c.hasPrefix("rm ") || c.contains("chmod 777") || c.contains("mkfs") || c.contains("dd if=")}
     static func exec(_ state:ShellState,_ raw:String)->ShellResult{
         ensureSeed(); let line=raw.trimmingCharacters(in:.whitespacesAndNewlines)
         if line.isEmpty{return .init(state:state,lines:[],action:nil,exitCode:state.lastExit)}
         var s=state; if s.history.last != line{s.history.append(line)}; if s.history.count>500{s.history.removeFirst(s.history.count-500)}
         var all:[TermLine]=[];var action:ShellAction?;var code=0
-        for part in splitTop(line,["&&","||",";"]){
-            if part.op=="&&"&&code != 0{continue}; if part.op=="||"&&code==0{continue}
+        for part in splitTop(line,[" && "," || ",";"]){
+            if part.op==" && " && code != 0{continue}; if part.op==" || " && code==0{continue}
             let r=execPipeline(s,part.text);s=r.state;all+=r.lines;if let a=r.action{action=a};code=r.exitCode
         }
         s.lastExit=code;return .init(state:s,lines:all,action:action,exitCode:code)
@@ -74,7 +74,7 @@ enum ShellEngine {
         var out:[Part]=[];var cur="";var op="";var q:Character?;let a=Array(line);var i=0
         while i<a.count{let ch=a[i]
             if let qq=q{cur.append(ch);if ch==qq{q=nil};i+=1;continue}
-            if ch=="'"||ch=="\""{q=ch;cur.append(ch);i+=1;continue}
+            if ch=="'" || ch=="\""{q=ch;cur.append(ch);i+=1;continue}
             var matched:String?; for sep in separators where i+sep.count<=a.count && String(a[i..<(i+sep.count)])==sep{matched=sep;break}
             if let m=matched{out.append(.init(op:op,text:cur));op=m;cur="";i+=m.count}else{cur.append(ch);i+=1}
         }
@@ -90,8 +90,8 @@ enum ShellEngine {
     }
     private static func execRedirect(_ state:ShellState,_ raw:String,_ input:[String]?)->ShellResult{
         var cmd=raw;var op:String?;var file:String?;var q:Character?;let a=Array(raw)
-        for i in a.indices{let ch=a[i];if let qq=q{if ch==qq{q=nil};continue};if ch=="'"||ch=="\""{q=ch;continue}
-            if ch==">"{op=(i+1<a.count&&a[i+1]==">") ? ">>" : ">";cmd=String(a[..<i]);file=String(a[(i+op!.count)...]).trimmingCharacters(in:.whitespaces);break}}
+        for i in a.indices{let ch=a[i];if let qq=q{if ch==qq{q=nil};continue};if ch=="'" || ch=="\""{q=ch;continue}
+            if ch==">"{op=(i+1<a.count && a[i+1]==">") ? ">>" : ">";cmd=String(a[..<i]);file=String(a[(i+op!.count)...]).trimmingCharacters(in:.whitespaces);break}}
         let r=dispatch(state,cmd,input);guard let op,let file,!file.isEmpty else{return r};if r.exitCode != 0{return r}
         let p=resolve(r.state.cwd,expand(file,r.state));let text=r.lines.map(\.text).joined(separator:"\n")
         let body=op==">>" ? ((readFile(p) ?? "")+text+"\n") : text+"\n"
@@ -101,9 +101,9 @@ enum ShellEngine {
         var out:[String]=[];var cur="";var q:Character?;var esc=false;var started=false
         for ch in input{
             if esc{cur.append(ch);esc=false;started=true;continue}
-            if ch=="\\"&&q != "'"{esc=true;started=true;continue}
+            if ch=="\\" && q != "'"{esc=true;started=true;continue}
             if let qq=q{if ch==qq{q=nil}else{cur.append(ch)};started=true;continue}
-            if ch=="'"||ch=="\""{q=ch;started=true;continue}
+            if ch=="'" || ch=="\""{q=ch;started=true;continue}
             if ch.isWhitespace{if started{out.append(cur);cur="";started=false};continue}
             cur.append(ch);started=true
         }
@@ -112,12 +112,12 @@ enum ShellEngine {
     static func expand(_ token:String,_ s:ShellState)->String{
         var t=token;for (k,v) in s.env{t=t.replacingOccurrences(of:"${\(k)}",with:v).replacingOccurrences(of:"$\(k)",with:v)}
         t=t.replacingOccurrences(of:"$?",with:String(s.lastExit))
-        if t=="~"||t.hasPrefix("~/"){t=home+String(t.dropFirst())};return t
+        if t=="~" || t.hasPrefix("~/"){t=home+String(t.dropFirst())};return t
     }
     static func glob(_ args:[String],_ s:ShellState)->[String]{
         var out:[String]=[]
         for a in args{let e=expand(a,s)
-            if e.contains("*")||e.contains("?"){
+            if e.contains("*") || e.contains("?"){
                 let dirPart=(e as NSString).deletingLastPathComponent;let pat=(e as NSString).lastPathComponent
                 let dir=resolve(s.cwd,dirPart.isEmpty ? "." : dirPart);let hits=list(dir).filter{fnmatch(pat,$0.name)}.map(\.path)
                 out += hits.isEmpty ? [e] : hits
@@ -169,17 +169,17 @@ enum ShellEngine {
             do{try fm.createDirectory(at:url(p),withIntermediateDirectories:rec);return ok(s,[])}catch{return err(s,"mkdir: \(error.localizedDescription)")}
         case "touch": guard let a=args.first else{return err(s,"touch файл")};let p=path(a);if exists(p){try? fm.setAttributes([.modificationDate:Date()],ofItemAtPath:url(p).path);return ok(s,[])};return writeFile(p,"") ? ok(s,[]) : err(s,"touch: нет доступа")
         case "rm","rmdir":
-            let rec=args.contains("-r")||args.contains("-rf")||args.contains("-fr");args=args.filter{!$0.hasPrefix("-")}
+            let rec=args.contains("-r") || args.contains("-rf") || args.contains("-fr");args=args.filter{!$0.hasPrefix("-")}
             guard let a=args.first else{return err(s,"rm файл")};let p=path(a)
             guard writable(p),p != home,p != "/tmp" else{return err(s,"rm: защищённый путь")}
             guard exists(p) else{return err(s,"rm: нет \(p)")}
-            if isDir(p) && rec == false &&cmd=="rm"{return err(s,"rm: каталог, нужен -r")}
+            if isDir(p) && rec == false && cmd=="rm"{return err(s,"rm: каталог, нужен -r")}
             do{try fm.removeItem(at:url(p));return ok(s,[])}catch{return err(s,"rm: \(error.localizedDescription)")}
         case "cp","mv":
             let rec=args.contains("-r");args=args.filter{!$0.hasPrefix("-")};guard args.count>=2 else{return err(s,"\(cmd) источник цель")}
             let src=path(args[0]);var dst=path(args[1]);if isDir(dst){dst=dst+"/"+(src as NSString).lastPathComponent}
             guard exists(src),writable(dst) else{return err(s,"\(cmd): нет источника или доступа")}
-            if isDir(src)&&cmd=="cp"&& rec == false {return err(s,"cp: каталог, нужен -r")}
+            if isDir(src) && cmd=="cp" && rec == false {return err(s,"cp: каталог, нужен -r")}
             do{if cmd=="cp"{try fm.copyItem(at:url(src),to:url(dst))}else{try fm.moveItem(at:url(src),to:url(dst))};return ok(s,[])}catch{return err(s,"\(cmd): \(error.localizedDescription)")}
         case "chmod": guard args.count>=2,let mode=Int(args[0],radix:8) else{return err(s,"chmod 755 файл")};let p=path(args[1]);guard writable(p) else{return err(s,"chmod: нет доступа")}
             do{try fm.setAttributes([.posixPermissions:mode],ofItemAtPath:url(p).path);return ok(s,[])}catch{return err(s,"chmod: \(error.localizedDescription)")}
@@ -193,7 +193,7 @@ enum ShellEngine {
         case "find":
             let base=path(args.first(where:{!$0.hasPrefix("-")}) ?? ".");var namePat:String?;var type:String?
             for i in args.indices{if args[i]=="-name",i+1<args.count{namePat=args[i+1]};if args[i]=="-type",i+1<args.count{type=args[i+1]}}
-            var out:[String]=[];func walk(_ p:String){for e in list(p){if (namePat==nil||fnmatch(namePat!,e.name))&&(type==nil||(type=="d")==e.isDir){out.append(e.path)};if e.isDir{walk(e.path)}}};walk(base);return ok(s,out)
+            var out:[String]=[];func walk(_ p:String){for e in list(p){if (namePat==nil || fnmatch(namePat!,e.name)) && (type==nil || (type=="d")==e.isDir){out.append(e.path)};if e.isDir{walk(e.path)}}};walk(base);return ok(s,out)
         case "head","tail":
             var n=10;if let i=args.firstIndex(of:"-n"),i+1<args.count{n=Int(args[i+1]) ?? 10;args.removeSubrange(i...(i+1))}
             let rows=args.first.flatMap{textArg($0)?.components(separatedBy:"\n")} ?? input ?? []
@@ -214,7 +214,7 @@ enum ShellEngine {
             guard let expr=args.first else{return err(s,"sed 's/а/б/' файл")}
             let parts=expr.split(separator:"/",omittingEmptySubsequences:false).map(String.init)
             let rows=args.dropFirst().first.flatMap{textArg($0)?.components(separatedBy:"\n")} ?? input ?? []
-            if parts.count>=3&&parts[0]=="s"{return ok(s,rows.map{$0.replacingOccurrences(of:parts[1],with:parts[2])})};return err(s,"sed: поддержан s/старое/новое/")
+            if parts.count>=3 && parts[0]=="s"{return ok(s,rows.map{$0.replacingOccurrences(of:parts[1],with:parts[2])})};return err(s,"sed: поддержан s/старое/новое/")
         case "awk": let rows=args.dropFirst().first.flatMap{textArg($0)?.components(separatedBy:"\n")} ?? input ?? []
             let field=(args.first ?? "").contains("$2") ? 1 : 0;return ok(s,rows.map{let p=$0.split(whereSeparator:\.isWhitespace).map(String.init);return p.indices.contains(field) ? p[field] : ""})
         case "cut": let rows=args.last.flatMap{textArg($0)?.components(separatedBy:"\n")} ?? input ?? [];return ok(s,rows.map{String($0.prefix(80))})
@@ -283,7 +283,7 @@ enum ShellEngine {
 
     // MARK: Python subset (honest: not CPython)
     static func python(_ s:ShellState,_ args:[String])->ShellResult{
-        if args.first=="--version"||args.first=="-V"{return ok(s,["Python 3.12 pocket-lite (поднабор, не CPython)"])}
+        if args.first=="--version" || args.first=="-V"{return ok(s,["Python 3.12 pocket-lite (поднабор, не CPython)"])}
         var code:String
         if args.first=="-c"{code=args.dropFirst().joined(separator:" ")}
         else if let f=args.first{guard let t=readFile(resolve(s.cwd,f)) else{return err(s,"python: нет \(f)")};code=t}
@@ -292,17 +292,17 @@ enum ShellEngine {
         let lines=code.components(separatedBy:"\n");var i=0
         while i<lines.count{
             let raw=lines[i];let line=raw.trimmingCharacters(in:.whitespaces);i+=1
-            if line.isEmpty||line.hasPrefix("#")||line.hasPrefix("import ")||line.hasPrefix("from "){continue}
-            if line.hasPrefix("for ")&&line.hasSuffix(":"){
+            if line.isEmpty || line.hasPrefix("#") || line.hasPrefix("import ") || line.hasPrefix("from "){continue}
+            if line.hasPrefix("for ") && line.hasSuffix(":"){
                 // for x in range(n): / range(a,b)
                 let inner=String(line.dropFirst(4).dropLast())
                 let sides=inner.components(separatedBy:" in ");guard sides.count==2 else{return err(s,"SyntaxError: \(line)")}
                 let varName=sides[0].trimmingCharacters(in:.whitespaces)
                 let rangeExpr=sides[1].trimmingCharacters(in:.whitespaces)
-                guard rangeExpr.hasPrefix("range(")&&rangeExpr.hasSuffix(")") else{return err(s,"Поддержан только range() в for")}
+                guard rangeExpr.hasPrefix("range(") && rangeExpr.hasSuffix(")") else{return err(s,"Поддержан только range() в for")}
                 let nums=String(rangeExpr.dropFirst(6).dropLast()).split(separator:",").compactMap{Int($0.trimmingCharacters(in:.whitespaces))}
                 let seq=nums.count==1 ? Array(0..<nums[0]) : (nums.count>=2 ? Array(nums[0]..<nums[1]) : [])
-                var body:[String]=[];while i<lines.count&&(lines[i].hasPrefix(" ")||lines[i].hasPrefix("\t")||lines[i].isEmpty){body.append(lines[i].trimmingCharacters(in:.whitespaces));i+=1}
+                var body:[String]=[];while i<lines.count && (lines[i].hasPrefix(" ") || lines[i].hasPrefix("\t") || lines[i].isEmpty){body.append(lines[i].trimmingCharacters(in:.whitespaces));i+=1}
                 for v in seq.prefix(1000){vars[varName] = .num(Double(v));for b in body{if let e=pyLine(b,&vars,&out){return err(s,e)}}}
                 continue
             }
@@ -311,11 +311,11 @@ enum ShellEngine {
         return ok(s,out)
     }
     enum PyVal{case num(Double),str(String),bool(Bool)
-        var text:String{switch self{case .num(let n):return n==n.rounded()&&abs(n)<1e15 ? String(Int(n)) : String(n);case .str(let s):return s;case .bool(let b):return b ? "True" : "False"}}
+        var text:String{switch self{case .num(let n):return n==n.rounded() && abs(n)<1e15 ? String(Int(n)) : String(n);case .str(let s):return s;case .bool(let b):return b ? "True" : "False"}}
         var number:Double?{if case .num(let n)=self{return n};return nil}
     }
     static func pyLine(_ line:String,_ vars:inout [String:PyVal],_ out:inout [String])->String?{
-        if line.hasPrefix("print(")&&line.hasSuffix(")"){
+        if line.hasPrefix("print(") && line.hasSuffix(")"){
             let inner=String(line.dropFirst(6).dropLast())
             let parts=splitArgs(inner);var vals:[String]=[]
             for p in parts{guard let v=pyEval(p,vars) else{return "NameError/ValueError: \(p)"};vals.append(v.text)}
@@ -331,21 +331,21 @@ enum ShellEngine {
         return "SyntaxError: неподдерживаемая строка: \(line)"
     }
     static func splitArgs(_ s:String)->[String]{var out:[String]=[];var cur="";var q:Character?;var depth=0
-        for ch in s{if let qq=q{cur.append(ch);if ch==qq{q=nil};continue};if ch=="'"||ch=="\""{q=ch;cur.append(ch);continue}
-            if ch=="("{depth+=1};if ch==")"{depth-=1};if ch==","&&depth==0{out.append(cur.trimmingCharacters(in:.whitespaces));cur=""}else{cur.append(ch)}}
+        for ch in s{if let qq=q{cur.append(ch);if ch==qq{q=nil};continue};if ch=="'" || ch=="\""{q=ch;cur.append(ch);continue}
+            if ch=="("{depth+=1};if ch==")"{depth-=1};if ch=="," && depth==0{out.append(cur.trimmingCharacters(in:.whitespaces));cur=""}else{cur.append(ch)}}
         if !cur.isEmpty{out.append(cur.trimmingCharacters(in:.whitespaces))};return out}
     static func pyEval(_ exprRaw:String,_ vars:[String:PyVal])->PyVal?{
         let e=exprRaw.trimmingCharacters(in:.whitespaces)
-        if (e.hasPrefix("'")&&e.hasSuffix("'"))||(e.hasPrefix("\"")&&e.hasSuffix("\"")){return .str(String(e.dropFirst().dropLast()))}
+        if (e.hasPrefix("'") && e.hasSuffix("'")) || (e.hasPrefix("\"") && e.hasSuffix("\"")){return .str(String(e.dropFirst().dropLast()))}
         if e=="True"{return .bool(true)};if e=="False"{return .bool(false)}
         if let v=vars[e]{return v}
-        if e.hasPrefix("len(")&&e.hasSuffix(")"){if let v=pyEval(String(e.dropFirst(4).dropLast()),vars){return .num(Double(v.text.count))};return nil}
-        if e.hasPrefix("str(")&&e.hasSuffix(")"){if let v=pyEval(String(e.dropFirst(4).dropLast()),vars){return .str(v.text)};return nil}
-        if e.hasPrefix("int(")&&e.hasSuffix(")"){if let v=pyEval(String(e.dropFirst(4).dropLast()),vars),let n=v.number ?? Double(v.text){return .num(Double(Int(n)))};return nil}
+        if e.hasPrefix("len(") && e.hasSuffix(")"){if let v=pyEval(String(e.dropFirst(4).dropLast()),vars){return .num(Double(v.text.count))};return nil}
+        if e.hasPrefix("str(") && e.hasSuffix(")"){if let v=pyEval(String(e.dropFirst(4).dropLast()),vars){return .str(v.text)};return nil}
+        if e.hasPrefix("int(") && e.hasSuffix(")"){if let v=pyEval(String(e.dropFirst(4).dropLast()),vars),let n=v.number ?? Double(v.text){return .num(Double(Int(n)))};return nil}
         // binary ops lowest precedence first, outside quotes/parens
         for ops in [["==","!=","<=",">=","<",">"],["+","-"],["*","/","%"]]{
             if let (l,op,r)=splitOp(e,ops),let a=pyEval(l,vars),let b=pyEval(r,vars){
-                if op=="+"&&(a.number==nil||b.number==nil){return .str(a.text+b.text)}
+                if op=="+" && (a.number==nil || b.number==nil){return .str(a.text+b.text)}
                 guard let x=a.number,let y=b.number else{return nil}
                 switch op{case "+":return .num(x+y);case "-":return .num(x-y);case "*":return .num(x*y)
                 case "/":return y==0 ? nil : .num(x/y);case "%":return y==0 ? nil : .num(x.truncatingRemainder(dividingBy:y))
@@ -353,7 +353,7 @@ enum ShellEngine {
                 case "<=":return .bool(x<=y);case ">=":return .bool(x>=y);default:return nil}
             }
         }
-        if e.hasPrefix("(")&&e.hasSuffix(")"){return pyEval(String(e.dropFirst().dropLast()),vars)}
+        if e.hasPrefix("(") && e.hasSuffix(")"){return pyEval(String(e.dropFirst().dropLast()),vars)}
         if e.hasPrefix("-"),let v=pyEval(String(e.dropFirst()),vars),let n=v.number{return .num(-n)}
         if let n=Double(e){return .num(n)}
         return nil
@@ -362,11 +362,11 @@ enum ShellEngine {
         let a=Array(e);var depth=0;var q:Character?;var i=a.count-1
         while i>0{let ch=a[i]
             if let qq=q{if ch==qq{q=nil};i-=1;continue}
-            if ch=="'"||ch=="\""{q=ch;i-=1;continue}
+            if ch=="'" || ch=="\""{q=ch;i-=1;continue}
             if ch==")"{depth+=1};if ch=="("{depth-=1}
-            if depth==0{for op in ops{let o=Array(op);if i+o.count<=a.count&&Array(a[i..<(i+o.count)])==o{
+            if depth==0{for op in ops{let o=Array(op);if i+o.count<=a.count && Array(a[i..<(i+o.count)])==o{
                 // avoid unary minus / exponent confusion
-                if op=="-"&&"*/%+-(".contains(a[i-1]){continue}
+                if op=="-" && "*/%+-(".contains(a[i-1]){continue}
                 return (String(a[..<i]),op,String(a[(i+o.count)...]))}}}
             i-=1}
         return nil
@@ -374,7 +374,7 @@ enum ShellEngine {
     static func completions(_ input:String,_ s:ShellState)->[String]{
         let parts=input.split(separator:" ",omittingEmptySubsequences:false).map(String.init)
         guard let last=parts.last else{return[]}
-        if parts.count<=1{return commands.filter{$0.hasPrefix(last)&&$0 != last}.prefix(8).map{String($0)}}
+        if parts.count<=1{return commands.filter{$0.hasPrefix(last) && $0 != last}.prefix(8).map{String($0)}}
         let dirPart=(last as NSString).deletingLastPathComponent;let base=(last as NSString).lastPathComponent
         let dir=resolve(s.cwd,dirPart.isEmpty ? "." : dirPart)
         return list(dir).filter{$0.name.hasPrefix(base)}.prefix(8).map{(dirPart.isEmpty ? "" : dirPart+"/")+$0.name+($0.isDir ? "/" : "")}

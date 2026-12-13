@@ -126,10 +126,10 @@ enum AppTheme:String,CaseIterable,Identifiable{
     }
     func runTasks()async{
         guard !aiBusy else{return};aiBusy=true
-        while let idx=tasks.firstIndex(where:{$0.status=="queued"||$0.status=="running"}){
+        while let idx=tasks.firstIndex(where:{$0.status=="queued" || $0.status=="running"}){
             tasks[idx].status="running"
             while tasks[idx].index<tasks[idx].commands.count{
-                if tasks[idx].status=="paused"||tasks[idx].status=="cancelled"{break}
+                if tasks[idx].status=="paused" || tasks[idx].status=="cancelled"{break}
                 let cmd=tasks[idx].commands[tasks[idx].index]
                 let r=ShellEngine.exec(agentShell,cmd);agentShell=r.state
                 tasks[idx].log.append("$ \(cmd)")

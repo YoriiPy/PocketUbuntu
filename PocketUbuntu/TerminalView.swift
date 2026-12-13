@@ -263,9 +263,9 @@ struct AIView:View{
                             HStack{Text(t.title).lineLimit(1);Spacer();Text(t.status).font(.caption).foregroundStyle(.secondary)}
                             ProgressView(value:Double(t.index),total:Double(max(1,t.commands.count)))
                             HStack{
-                                if t.status=="running"||t.status=="queued"{Button("Пауза"){app.pauseTask(t.id)}}
+                                if t.status=="running" || t.status=="queued"{Button("Пауза"){app.pauseTask(t.id)}}
                                 if t.status=="paused"{Button("Продолжить"){app.resumeTask(t.id)}}
-                                if t.status != "done"&&t.status != "cancelled"{Button("Стоп",role:.destructive){app.cancelTask(t.id)}}
+                                if t.status != "done" && t.status != "cancelled"{Button("Стоп",role:.destructive){app.cancelTask(t.id)}}
                             }.font(.caption)
                         }
                     }.frame(maxHeight:170)
