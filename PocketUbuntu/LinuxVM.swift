@@ -117,8 +117,10 @@ final class LinuxVM: ObservableObject {
             log("[PocketLinux] Без JIT интерпретатор TCI: загрузка может занять несколько минут. JIT: LiveContainer + StikDebug legacy.js")
         }
         let chosenMode = mode
-        let ram = ramMB
-        let cpuCount = cores
+        let ram = min(max(ramMB,512),1536)
+        let cpuCount = min(max(cores,1),4)
+        UIDevice.current.isBatteryMonitoringEnabled = true
+        if UIDevice.current.batteryLevel >= 0 && UIDevice.current.batteryLevel < 0.2 { log("[PocketLinux] ⚠️ Заряд ниже 20% — поставь на зарядку, JIT/TCI жрёт батарею") }
         ioQueue.async { [weak self] in
             self?.boot(mode: chosenMode, ramMB: ram, cores: cpuCount)
         }
