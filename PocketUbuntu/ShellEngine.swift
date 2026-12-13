@@ -63,8 +63,8 @@ enum ShellEngine {
         if line.isEmpty{return .init(state:state,lines:[],action:nil,exitCode:state.lastExit)}
         var s=state; if s.history.last != line{s.history.append(line)}; if s.history.count>500{s.history.removeFirst(s.history.count-500)}
         var all:[TermLine]=[];var action:ShellAction?;var code=0
-        for part in splitTop(line,[" && "," || ",";"]){
-            if part.op==" && " && code != 0{continue}; if part.op==" || " && code==0{continue}
+        for part in splitTop(line,["&&","||",";"]){
+            if part.op=="&&" && code != 0{continue}; if part.op=="||" && code==0{continue}
             let r=execPipeline(s,part.text);s=r.state;all+=r.lines;if let a=r.action{action=a};code=r.exitCode
         }
         s.lastExit=code;return .init(state:s,lines:all,action:action,exitCode:code)
