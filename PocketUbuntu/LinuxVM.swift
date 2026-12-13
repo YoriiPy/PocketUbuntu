@@ -1,5 +1,6 @@
 import Foundation
 import SwiftUI
+import UIKit
 import Darwin
 
 // Настоящее ядро Linux: QEMU aarch64 (форк UTM, dual JIT/TCI из LinovaVM)
@@ -495,26 +496,29 @@ struct LinuxView: View {
     }
 
     private var controls: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 6) {
-                if !vm.running {
-                    Button("▶ Запустить Linux") { vm.start() }
-                    Toggle("Без JIT", isOn: $vm.forceTCI).labelsHidden()
-                    Text("Без JIT").font(.caption).foregroundStyle(app.theme.fg)
-                    Stepper("RAM \(vm.ramMB)", value: $vm.ramMB, in: 512...1536, step: 256)
-                        .font(.caption).foregroundStyle(app.theme.fg).frame(width: 170)
-                    Stepper("Ядер \(vm.cores)", value: $vm.cores, in: 1...4)
-                        .font(.caption).foregroundStyle(app.theme.fg).frame(width: 130)
-                    Button("Сбросить диск") { vm.resetDisk() }
-                } else {
-                    Button("Первая установка") { vm.runSetup() }
-                    Button("Ctrl-C") { vm.sendCtrlC() }
-                    Button("uname -a") { vm.send("uname -a; cat /etc/alpine-release") }
-                    Button("apk update") { vm.send("apk update") }
-                    Button("Остановить") { vm.stop() }
+        VStack(spacing: 6) {
+            if !vm.running {
+                HStack(spacing: 6) {
+                    Button("▶ Запустить") { vm.start() }
+                        .frame(maxWidth: .infinity)
+                    Toggle("Без JIT", isOn: $vm.forceTCI).fixedSize()
+                    Button("Сброс") { vm.resetDisk() }
                 }
-            }.font(.caption.monospaced().bold())
-        }
+                HStack(spacing: 12) {
+                    Stepper("RAM \(vm.ramMB)", value: $vm.ramMB, in: 512...1536, step: 256)
+                    Stepper("Ядер \(vm.cores)", value: $vm.cores, in: 1...4)
+                }
+            } else {
+                HStack(spacing: 6) {
+                    Button("Установка") { vm.runSetup() }
+                    Button("Ctrl-C") { vm.sendCtrlC() }
+                    Button("uname") { vm.send("uname -a; cat /etc/alpine-release") }
+                    Button("apk") { vm.send("apk update") }
+                    Button("Стоп") { vm.stop() }
+                }
+            }
+        }.font(.caption.monospaced().bold()).foregroundStyle(app.theme.fg)
+        .frame(maxWidth: .infinity)
     }
 
     private var inputBar: some View {
@@ -527,6 +531,7 @@ struct LinuxView: View {
                 .textInputAutocapitalization(.never)
                 .focused($focused)
                 .onSubmit { submit() }
+            HideKeyboardButton().foregroundStyle(app.theme.fg)
             Button("↵") { submit() }.foregroundStyle(app.theme.accent)
         }.padding(12).background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 16))
     }

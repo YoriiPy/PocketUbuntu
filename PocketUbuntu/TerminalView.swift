@@ -1,17 +1,23 @@
 import SwiftUI
+import UIKit
 import UniformTypeIdentifiers
 import Vision
 import PDFKit
+
+
+func hideKeyboard(){UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder),to:nil,from:nil,for:nil)}
+struct HideKeyboardButton:View{var body:some View{Button{hideKeyboard()}label:{Image(systemName:"keyboard.chevron.compact.down")}.accessibilityLabel("Убрать клавиатуру")}}
+extension View{func keyboardHideToolbar()->some View{toolbar{ToolbarItemGroup(placement:.keyboard){Spacer();Button("Убрать клавиатуру"){hideKeyboard()}}}}}
 
 struct RootView:View{
     @EnvironmentObject var app:AppState
     var body:some View{
         TabView{
-            TerminalView().tabItem{Label("Терминал",systemImage:"terminal.fill")}
-            LinuxView().tabItem{Label("Linux",systemImage:"cpu.fill")}
-            FilesView().tabItem{Label("Файлы",systemImage:"folder.fill")}
-            AIView().tabItem{Label("AI",systemImage:"sparkles")}
-            SettingsView().tabItem{Label("Настройки",systemImage:"gearshape.fill")}
+            TerminalView().keyboardHideToolbar().tabItem{Label("Терминал",systemImage:"terminal.fill")}
+            LinuxView().keyboardHideToolbar().tabItem{Label("Linux",systemImage:"cpu.fill")}
+            FilesView().keyboardHideToolbar().tabItem{Label("Файлы",systemImage:"folder.fill")}
+            AIView().keyboardHideToolbar().tabItem{Label("AI",systemImage:"sparkles")}
+            SettingsView().keyboardHideToolbar().tabItem{Label("Настройки",systemImage:"gearshape.fill")}
         }.tint(app.theme.accent)
     }
 }
@@ -108,7 +114,7 @@ struct TerminalView:View{
             key("Ctrl-C"){input="";app.appendLine(.dim,"^C")}
             key("Ctrl-L"){app.runInTerminal("clear")}
             key("|"){input+=" | "};key(">"){input+=" > "};key("~"){input+="~/"}
-            key("ls"){input="ls -la"};key("help"){input="help"}
+            key("ls"){input="ls -la"};key("help"){input="help"};key("⌨↓"){hideKeyboard()}
         }}
     }
     private func key(_ title:String,_ action:@escaping()->Void)->some View{
@@ -124,6 +130,7 @@ struct TerminalView:View{
                 .textInputAutocapitalization(.never).autocorrectionDisabled()
                 .font(.system(size:16,design:.monospaced)).foregroundStyle(app.theme.fg)
                 .focused($focused).onSubmit(submit)
+            HideKeyboardButton().foregroundStyle(app.theme.fg)
             Button(action:submit){Image(systemName:"arrow.up.circle.fill").font(.title2).foregroundStyle(app.theme.accent)}
         }.padding(.horizontal,12).frame(minHeight:50)
         .background(.ultraThinMaterial,in:Capsule())
@@ -137,6 +144,8 @@ struct TerminalView:View{
             .navigationTitle("Редактор").navigationBarTitleDisplayMode(.inline)
             .toolbar{
                 ToolbarItem(placement:.cancellationAction){Button("Отмена"){editPath=nil}}
+                            ToolbarItem(placement:.keyboard){Button("Убрать клавиатуру"){hideKeyboard()}}
+                ToolbarItem(placement:.keyboard){Button("Убрать клавиатуру"){hideKeyboard()}}
                 ToolbarItem(placement:.confirmationAction){Button("Сохранить"){
                     if let p=editPath{ _=ShellEngine.writeFile(p,draft);app.appendLine(.success,"Записал \(p)")}
                     editPath=nil
@@ -213,6 +222,8 @@ struct FilesView:View{
                         .navigationTitle(editPath ?? "").navigationBarTitleDisplayMode(.inline)
                         .toolbar{
                             ToolbarItem(placement:.cancellationAction){Button("Отмена"){editPath=nil}}
+                            ToolbarItem(placement:.keyboard){Button("Убрать клавиатуру"){hideKeyboard()}}
+                ToolbarItem(placement:.keyboard){Button("Убрать клавиатуру"){hideKeyboard()}}
                             ToolbarItem(placement:.confirmationAction){Button("Сохранить"){
                                 if let p=editPath{_ = ShellEngine.writeFile(p,draft)};editPath=nil}}
                         }
@@ -273,6 +284,7 @@ struct AIView:View{
                 }
                 HStack(spacing:8){
                     Button{importing=true}label:{Image(systemName:"paperclip")}
+                    HideKeyboardButton()
                     TextField("Задача обычными словами…",text:$input,axis:.vertical)
                         .lineLimit(1...4).textFieldStyle(.roundedBorder)
                     Button{let t=input;input="";app.sendAI(t)}label:{Image(systemName:"arrow.up.circle.fill").font(.title2)}
